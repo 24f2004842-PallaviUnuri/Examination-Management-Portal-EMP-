@@ -10,6 +10,7 @@ import re
 from werkzeug.security import generate_password_hash
 
 from app import app
+from utils.data_time import migrate_legacy_examination_times, now_ist
 from models import (
     Booking,
     Course,
@@ -17,16 +18,15 @@ from models import (
     ExaminationExaminer,
     ExaminationRubric,
     ExaminationSlot,
+    EvaluationCriterionScore,
     ExaminerProfile,
     Evaluation,
     User,
     db,
 )
 
-
 DEMO_PASSWORD = "DemoPass!2026"
 
-# Course titles and codes follow IIT Madras Diploma programme academics.
 COURSES = [
     ("CT", "Computational Thinking", "Foundational problem solving and computational methods."),
     ("PYTHON", "Programming in Python", "Programming fundamentals using Python."),
@@ -59,10 +59,25 @@ EXAMINER_NAMES = [
     "Pradeep Pillai", "Shalini Gupta", "Manoj Shah", "Rekha Chatterjee", "Suresh Iyer",
 ]
 
+UPCOMING_SLOT_CAPACITIES = [
+    (6, 5), (8, 7), (12, 6), (5, 12), (8, 6),
+    (12, 8), (4, 15), (10, 5), (5, 8), (10, 10),
+]
+UPCOMING_SLOT_BOOKINGS = [
+    (6, 2), (3, 7), (9, 4), (5, 8), (2, 6),
+    (10, 3), (4, 9), (7, 2), (1, 8), (6, 10),
+]
+HISTORICAL_SLOT_CAPACITIES = [(10, 12), (12, 10), (10, 14), (14, 10)]
+HISTORICAL_MARKS = [28, 35, 39, 42, 48, 53, 57, 62, 66, 71, 75, 80, 84, 88, 92, 96, 100, 54, 37, 68]
+MONTHLY_HISTORY = [
+    (6, "June", 8, 12, 8, 5),
+    (7, "July", 12, 9, 7, 9),
+    (8, "August", 6, 14, 3, 14),
+    (9, "September", 10, 8, 10, 4),
+]
 
 def slug(value):
     return re.sub(r"[^a-z0-9]+", ".", value.lower()).strip(".")
-
 
 def get_or_create_user(username, email, role):
     user = User.query.filter_by(username=username).first()
@@ -80,10 +95,66 @@ def get_or_create_user(username, email, role):
     return user
 
 
+def ensure_rubrics(exam):
+    rubrics = ExaminationRubric.query.filter_by(examination_id=exam.id).order_by(ExaminationRubric.id).all()
+    if not rubrics:
+        for criterion, marks, description in [
+            ("Conceptual understanding", 30, "Explains the relevant concepts and assumptions."),
+            ("Technical execution", 40, "Applies methods correctly and produces a working solution."),
+            ("Reasoning and communication", 30, "Interprets results and communicates decisions clearly."),
+        ]:
+            db.session.add(ExaminationRubric(
+                examination_id=exam.id, criterion_name=criterion,
+                max_marks=marks, weightage=1.0, description=description,
+            ))
+        db.session.flush()
+        rubrics = ExaminationRubric.query.filter_by(examination_id=exam.id).order_by(ExaminationRubric.id).all()
+    return rubrics
+
+
+def set_completed_evaluation(booking, slot, marks, remarks, published, rubrics):
+    evaluation = Evaluation.query.filter_by(booking_id=booking.id).first()
+    if evaluation is None:
+        evaluation = Evaluation(
+            booking_id=booking.id,
+            student_id=booking.student_id,
+            examiner_id=slot.examiner_id,
+        )
+        db.session.add(evaluation)
+        db.session.flush()
+
+    evaluation.student_id = booking.student_id
+    evaluation.examiner_id = slot.examiner_id
+    evaluation.total_marks = marks
+    evaluation.remarks = remarks
+    evaluation.evaluation_date = datetime.combine(slot.date, slot.end_time) + timedelta(minutes=15)
+    evaluation.status = "completed"
+    evaluation.published = published
+
+    score_values = [round(marks * 0.3), round(marks * 0.4)]
+    score_values.append(marks - sum(score_values))
+    for rubric, score_value in zip(rubrics, score_values):
+        score = EvaluationCriterionScore.query.filter_by(
+            evaluation_id=evaluation.id, rubric_id=rubric.id
+        ).first()
+        if score is None:
+            db.session.add(EvaluationCriterionScore(
+                evaluation_id=evaluation.id, rubric_id=rubric.id, marks=score_value
+            ))
+        else:
+            score.marks = score_value
+
+    booking.status = "completed"
+    return evaluation
+
 def seed_data():
     db.create_all()
+    migrate_legacy_examination_times(db.engine)
+    with db.engine.begin() as connection:
+        columns = {row["name"] for row in connection.exec_driver_sql("PRAGMA table_info(evaluation)").mappings()}
+        if "published" not in columns:
+            connection.exec_driver_sql("ALTER TABLE evaluation ADD COLUMN published BOOLEAN NOT NULL DEFAULT 0")
 
-    # Keep this seed safe to rerun: only create our named demo records when absent.
     courses = {}
     for code, name, description in COURSES:
         course = Course.query.filter_by(code=code).first()
@@ -118,7 +189,7 @@ def seed_data():
             db.session.flush()
         examiners.append(profile)
 
-    now = datetime.utcnow().replace(second=0, microsecond=0)
+    now = now_ist().replace(second=0, microsecond=0)
     today = date.today()
     for course_index, (code, name, _) in enumerate(COURSES):
         exam_name = f"{code} End Term Viva and Practical — Demo Term 2026"
@@ -149,7 +220,6 @@ def seed_data():
                     max_marks=marks, weightage=1.0, description=description,
                 ))
 
-        # Two examiners and two daily slots per course; capacity totals 20 students.
         assigned = []
         for examiner in (examiners[(course_index * 2) % 20], examiners[(course_index * 2 + 1) % 20]):
             assignment = ExaminationExaminer.query.filter_by(
@@ -165,10 +235,10 @@ def seed_data():
         slots = []
         for slot_index, examiner in enumerate(assigned):
             slot = ExaminationSlot.query.filter_by(
-                examination_id=exam.id, examiner_id=examiner.id,
-                date=today + timedelta(days=10 + course_index),
+                examination_id=exam.id,
+                examiner_id=examiner.id,
                 start_time=time(9 + slot_index * 2, 0),
-            ).first()
+            ).order_by(ExaminationSlot.id.asc()).first()
             if slot is None:
                 slot = ExaminationSlot(
                     examination_id=exam.id,
@@ -183,33 +253,97 @@ def seed_data():
                 )
                 db.session.add(slot)
                 db.session.flush()
+            slot.date = today + timedelta(days=10 + course_index)
+            slot.max_capacity = UPCOMING_SLOT_CAPACITIES[course_index][slot_index]
             slots.append(slot)
 
-        # Twenty students per course, split across two ten-seat slots.
+        first_count, second_count = UPCOMING_SLOT_BOOKINGS[course_index]
         for local_index in range(20):
             student = students[course_index * 20 + local_index]
-            slot = slots[local_index // 10]
-            booking = Booking.query.filter_by(student_id=student.id, slot_id=slot.id).first()
+            desired_slot = slots[0] if local_index < first_count else (
+                slots[1] if local_index < first_count + second_count else None
+            )
+            student_exam_bookings = (
+                Booking.query.join(ExaminationSlot)
+                .filter(
+                    Booking.student_id == student.id,
+                    ExaminationSlot.examination_id == exam.id,
+                )
+                .all()
+            )
+            existing_bookings = [booking for booking in student_exam_bookings if booking.status == "booked"]
+            booking = existing_bookings[0] if existing_bookings else None
+
+            completed_bookings = [item for item in student_exam_bookings if item.status == "completed"]
+            if completed_bookings:
+                rubrics = ensure_rubrics(exam)
+                for completed_booking in completed_bookings:
+                    evaluation = completed_booking.evaluation
+                    if evaluation and evaluation.status == "completed" and evaluation.total_marks is not None and not evaluation.criterion_scores:
+                        set_completed_evaluation(
+                            completed_booking,
+                            completed_booking.slot,
+                            evaluation.total_marks,
+                            evaluation.remarks or "Completed examination evaluation.",
+                            evaluation.published,
+                            rubrics,
+                        )
+                for existing in existing_bookings:
+                    existing.status = "cancelled"
+                    if existing.evaluation and existing.evaluation.status == "pending":
+                        db.session.delete(existing.evaluation)
+                continue
+
+            if desired_slot is None:
+                for existing in existing_bookings:
+                    existing.status = "cancelled"
+                    if existing.evaluation and existing.evaluation.status == "pending":
+                        db.session.delete(existing.evaluation)
+                continue
+
             if booking is None:
-                booking = Booking(student_id=student.id, slot_id=slot.id, status="booked")
+                booking = Booking(
+                    student_id=student.id,
+                    slot_id=desired_slot.id,
+                    status="booked",
+                )
                 db.session.add(booking)
                 db.session.flush()
-                slot.booked_count += 1
+            else:
+                booking.slot_id = desired_slot.id
+
             if booking.status == "booked" and booking.evaluation is None:
                 db.session.add(Evaluation(
                     booking_id=booking.id,
                     student_id=student.id,
-                    examiner_id=slot.examiner_id,
+                    examiner_id=desired_slot.examiner_id,
                     total_marks=None,
                     remarks=None,
                     status="pending",
                 ))
+            elif booking.evaluation and booking.evaluation.status == "pending":
+                booking.evaluation.examiner_id = desired_slot.examiner_id
 
         for slot in slots:
+            slot.booked_count = Booking.query.filter(
+                Booking.slot_id == slot.id,
+                Booking.status.in_(["booked", "completed"]),
+            ).count()
             slot.status = "full" if slot.booked_count >= slot.max_capacity else "available"
 
-    # Add a small historical batch so the dashboard and reports include completed
-    # October exams alongside the upcoming booking period above.
+        target_slot_ids = {slot.id for slot in slots}
+        for obsolete_slot in ExaminationSlot.query.filter_by(examination_id=exam.id).all():
+            if obsolete_slot.id in target_slot_ids:
+                continue
+            if obsolete_slot.examiner_id in {examiner.id for examiner in assigned} and obsolete_slot.start_time in (time(9, 0), time(11, 0)):
+                remaining_bookings = Booking.query.filter(
+                    Booking.slot_id == obsolete_slot.id,
+                    Booking.status.in_(["booked", "completed"]),
+                ).count()
+                if remaining_bookings == 0:
+                    obsolete_slot.booked_count = 0
+                    obsolete_slot.status = "cancelled"
+
     for course_index, (code, _, _) in enumerate(COURSES[:4]):
         exam_name = f"{code} October 2026 End Term Examination — Completed Demo"
         exam = Examination.query.filter_by(name=exam_name).first()
@@ -275,10 +409,15 @@ def seed_data():
                 db.session.flush()
             historical_slots.append(slot)
 
-        # Twenty completed candidates per historical course, split into 10-seat slots.
+        rubrics = ensure_rubrics(exam)
+        slot_capacity = HISTORICAL_SLOT_CAPACITIES[course_index]
+        for slot_index, slot in enumerate(historical_slots):
+            slot.max_capacity = slot_capacity[slot_index]
+
         for local_index in range(20):
             student = students[course_index * 20 + local_index]
-            slot = historical_slots[local_index // 10]
+            slot_index = local_index // 10
+            slot = historical_slots[slot_index]
             booking = Booking.query.filter_by(student_id=student.id, slot_id=slot.id).first()
             if booking is None:
                 booking = Booking(
@@ -292,36 +431,143 @@ def seed_data():
                 slot.booked_count += 1
             else:
                 booking.status = "completed"
-
-            marks = 58 + ((course_index * 11 + local_index * 7) % 41)
-            evaluation = Evaluation.query.filter_by(booking_id=booking.id).first()
-            if evaluation is None:
-                evaluation = Evaluation(
-                    booking_id=booking.id,
-                    student_id=student.id,
-                    examiner_id=slot.examiner_id,
-                    total_marks=marks,
-                    remarks="Completed during the October 2026 end term examination.",
-                    evaluation_date=datetime.combine(slot.date, slot.end_time) + timedelta(minutes=15),
-                    status="completed",
-                )
-                db.session.add(evaluation)
+            if local_index % 3 == 0:
+                booking.booking_date = datetime(2026, 10, 1 + (local_index % 10))
             else:
-                evaluation.student_id = student.id
-                evaluation.examiner_id = slot.examiner_id
-                evaluation.total_marks = marks
-                evaluation.remarks = "Completed during the October 2026 end term examination."
-                evaluation.evaluation_date = datetime.combine(slot.date, slot.end_time) + timedelta(minutes=15)
-                evaluation.status = "completed"
+                booking.booking_date = datetime(2026, 9, 20 + (local_index % 10))
+
+            marks = HISTORICAL_MARKS[(local_index * 7 + course_index * 3) % len(HISTORICAL_MARKS)]
+            set_completed_evaluation(
+                booking,
+                slot,
+                marks,
+                "Completed during the October 2026 end term examination.",
+                published=course_index in (0, 2),
+                rubrics=rubrics,
+            )
 
         for slot in historical_slots:
-            slot.status = "full" if slot.booked_count >= slot.max_capacity else "available"
+            slot.booked_count = Booking.query.filter(
+                Booking.slot_id == slot.id,
+                Booking.status.in_(["booked", "completed"]),
+            ).count()
+            slot.status = "completed"
+
+    for month, month_name, capacity_a, capacity_b, booked_a, booked_b in MONTHLY_HISTORY:
+        course_index = month - 2
+        code, _, _ = COURSES[course_index]
+        exam_name = f"{code} {month_name} 2026 Assessment — Completed Demo"
+        exam = Examination.query.filter_by(name=exam_name).first()
+        if exam is None:
+            exam = Examination(
+                course_id=courses[code].id,
+                name=exam_name,
+                exam_type="assessment",
+                duration=30,
+                max_marks=100,
+                slot_creation_start=datetime(2026, month, 1),
+                slot_creation_end=datetime(2026, month, 4),
+                slot_booking_start=datetime(2026, month, 5),
+                slot_booking_end=datetime(2026, month, 20),
+                status="completed",
+            )
+            db.session.add(exam)
+            db.session.flush()
+
+        examiner_pair = [examiners[course_index * 2], examiners[course_index * 2 + 1]]
+        for examiner in examiner_pair:
+            assignment = ExaminationExaminer.query.filter_by(
+                examination_id=exam.id, examiner_id=examiner.id
+            ).first()
+            if assignment is None:
+                db.session.add(ExaminationExaminer(
+                    examination_id=exam.id, examiner_id=examiner.id, status="active"
+                ))
+
+        rubrics = ensure_rubrics(exam)
+        exam_date = date(2026, month, 25)
+        capacities = [capacity_a, capacity_b]
+        bookings_per_slot = [booked_a, booked_b]
+        monthly_slots = []
+        for slot_index, examiner in enumerate(examiner_pair):
+            slot = ExaminationSlot.query.filter_by(
+                examination_id=exam.id,
+                examiner_id=examiner.id,
+                date=exam_date,
+                start_time=time(9 + slot_index * 2, 0),
+            ).first()
+            if slot is None:
+                slot = ExaminationSlot(
+                    examination_id=exam.id,
+                    examiner_id=examiner.id,
+                    date=exam_date,
+                    start_time=time(9 + slot_index * 2, 0),
+                    end_time=time(10 + slot_index * 2, 0),
+                    max_capacity=capacities[slot_index],
+                    booked_count=0,
+                    meeting_link=f"https://meet.google.com/emp-{code.lower()}-{month_name.lower()}-{slot_index + 1}",
+                    status="available",
+                )
+                db.session.add(slot)
+                db.session.flush()
+            slot.max_capacity = capacities[slot_index]
+            monthly_slots.append(slot)
+
+        local_index = 0
+        for slot_index, slot in enumerate(monthly_slots):
+            for _ in range(bookings_per_slot[slot_index]):
+                student = students[(course_index * 20 + local_index) % len(students)]
+                local_index += 1
+                booking = Booking.query.filter_by(student_id=student.id, slot_id=slot.id).first()
+                if booking is None:
+                    booking = Booking(
+                        student_id=student.id,
+                        slot_id=slot.id,
+                        booking_date=datetime(2026, month, 5 + (local_index % 15)),
+                        status="completed",
+                    )
+                    db.session.add(booking)
+                    db.session.flush()
+                else:
+                    booking.booking_date = datetime(2026, month, 5 + (local_index % 15))
+                    booking.status = "completed"
+
+                marks = HISTORICAL_MARKS[(local_index * 7 + month) % len(HISTORICAL_MARKS)]
+                set_completed_evaluation(
+                    booking,
+                    slot,
+                    marks,
+                    f"Completed during the {month_name} 2026 assessment.",
+                    published=month in (6, 8),
+                    rubrics=rubrics,
+                )
+
+        for slot_index, slot in enumerate(monthly_slots):
+            slot.booked_count = Booking.query.filter(
+                Booking.slot_id == slot.id,
+                Booking.status.in_(["booked", "completed"]),
+            ).count()
+            slot.status = "completed"
+
+    current_time = now_ist()
+    for slot in ExaminationSlot.query.all():
+        slot.booked_count = Booking.query.filter(
+            Booking.slot_id == slot.id,
+            Booking.status.in_(["booked", "completed"]),
+        ).count()
+        if slot.status == "cancelled":
+            continue
+        if datetime.combine(slot.date, slot.end_time) <= current_time:
+            slot.status = "completed"
+        elif slot.booked_count >= slot.max_capacity:
+            slot.status = "full"
+        else:
+            slot.status = "available"
 
     db.session.commit()
-    print("Seed complete: 200 students, 10 courses, 14 examinations, 20 examiners.")
-    print("Upcoming exams include booked slots and pending evaluations; four October 2026 exams are completed.")
+    print("Seeded demo data for 200 students, 10 courses, 20 examiners and 18 demo examinations.")
+    print("Upcoming slots have mixed capacity use; June through October results include passes and fails.")
     print(f"Demo password for seeded accounts: {DEMO_PASSWORD}")
-
 
 if __name__ == "__main__":
     with app.app_context():
