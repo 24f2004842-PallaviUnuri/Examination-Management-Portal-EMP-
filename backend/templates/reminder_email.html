@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Exam Reminder</title>
+  <style>
+    body { font-family: Arial, sans-serif; background: #f4f4f4; margin: 0; padding: 20px; }
+    .container { max-width: 600px; margin: 0 auto; background: #fff; border-radius: 8px; overflow: hidden; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
+    .header { background: #0d6efd; color: white; padding: 24px 32px; }
+    .header h1 { margin: 0; font-size: 22px; }
+    .header p  { margin: 4px 0 0; opacity: 0.85; font-size: 14px; }
+    .body { padding: 32px; }
+    .body p { color: #333; line-height: 1.6; }
+    .info-card { background: #f8f9fa; border-left: 4px solid #0d6efd; border-radius: 4px; padding: 16px 20px; margin: 20px 0; }
+    .info-row { display: flex; margin-bottom: 10px; }
+    .info-row:last-child { margin-bottom: 0; }
+    .info-label { font-weight: bold; color: #555; width: 160px; flex-shrink: 0; font-size: 14px; }
+    .info-value { color: #333; font-size: 14px; }
+    .meeting-link { background: #d1ecf1; border: 1px solid #bee5eb; border-radius: 6px; padding: 12px 16px; margin: 20px 0; }
+    .meeting-link a { color: #0c5460; text-decoration: none; word-break: break-all; }
+    .footer { background: #f8f9fa; padding: 16px 32px; text-align: center; color: #888; font-size: 12px; border-top: 1px solid #eee; }
+    .badge { display: inline-block; padding: 2px 10px; border-radius: 12px; font-size: 12px; font-weight: bold; background: #e9ecef; color: #495057; text-transform: capitalize; }
+  </style>
+</head>
+<body>
+  <div class="container">
+
+    <div class="header">
+      <h1>📋 Examination Reminder</h1>
+      <p>Examination Management Portal — EMP</p>
+    </div>
+
+    <div class="body">
+      <p>Dear <strong>{{ student_name }}</strong>,</p>
+
+      <p>
+        This is a friendly reminder that you have an examination scheduled for
+        <strong>tomorrow</strong>. Please make sure you are well prepared and
+        join on time.
+      </p>
+
+      <div class="info-card">
+        <div class="info-row">
+          <span class="info-label">Examination</span>
+          <span class="info-value"><strong>{{ exam_name }}</strong></span>
+        </div>
+        <div class="info-row">
+          <span class="info-label">Course</span>
+          <span class="info-value">{{ course_name }}</span>
+        </div>
+        <div class="info-row">
+          <span class="info-label">Type</span>
+          <span class="info-value">
+            <span class="badge">{{ exam_type }}</span>
+          </span>
+        </div>
+        <div class="info-row">
+          <span class="info-label">Date</span>
+          <span class="info-value">{{ exam_date }}</span>
+        </div>
+        <div class="info-row">
+          <span class="info-label">Time</span>
+          <span class="info-value">{{ start_time }} – {{ end_time }}</span>
+        </div>
+        <div class="info-row">
+          <span class="info-label">Examiner</span>
+          <span class="info-value">{{ examiner_name }}</span>
+        </div>
+      </div>
+
+      {% if meeting_link and meeting_link != "Will be shared by examiner" %}
+      <div class="meeting-link">
+        <strong>🔗 Meeting Link:</strong><br>
+        <a href="{{ meeting_link }}">{{ meeting_link }}</a>
+      </div>
+      {% else %}
+      <p style="color:#888; font-size:14px;">
+        ℹ️ The meeting link will be shared by your examiner before the exam.
+      </p>
+      {% endif %}
+
+      <p>
+        If you need to cancel or reschedule, please do so through the
+        <a href="http://localhost:5173/student/examinations">EMP Student Portal</a>
+        before the booking deadline.
+      </p>
+
+      <p>Best of luck!<br>
+      <strong>EMP Team</strong></p>
+    </div>
+
+    <div class="footer">
+      This is an automated reminder from the Examination Management Portal.
+      Please do not reply to this email.
+    </div>
+
+  </div>
+</body>
+</html>
