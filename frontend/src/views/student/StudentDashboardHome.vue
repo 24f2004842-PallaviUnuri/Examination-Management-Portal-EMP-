@@ -5,6 +5,12 @@ import api from '@/services/api'
 const studentName = ref('Student')
 const upcomingExams = ref([])
 
+const formatDate = (date) => {
+    if (!date) return '—'
+    const value = /^\d{4}-\d{2}-\d{2}$/.test(date) ? new Date(`${date}T00:00:00`) : new Date(date)
+    return value.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
+}
+
 const dashboard = ref({
     total_examinations: 0,
     upcoming_examinations: 0,
@@ -125,7 +131,7 @@ onMounted(async () => {
                                 <td class="fw-semibold">{{ exam.examination }}</td>
                                 <td>{{ exam.course }}</td>
                                 <td><span class="badge bg-secondary">{{ exam.exam_type }}</span></td>
-                                <td>{{ exam.date }}</td>
+                                <td>{{ formatDate(exam.date) }}</td>
                                 <td class="small text-muted">{{ exam.start_time }} - {{ exam.end_time }}</td>
                                 <td>{{ exam.examiner }}</td>
                                 <td>

@@ -167,7 +167,7 @@
                   </small>
                 </td>
 
-                <td>{{ booking.course || '—' }}</td>
+                <td>{{ booking.course_name || '—' }}</td>
 
                 <td>
                   {{ formatDate(booking.slot.date) }}
@@ -410,7 +410,12 @@ const formatDate = (date) => {
   if (!date) return '—';
 
   return new Date(`${date.slice(0, 10)}T00:00:00+05:30`)
-    .toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' });
+    .toLocaleDateString('en-IN', {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+      timeZone: 'Asia/Kolkata'
+    });
 };
 
 const viewResult = (booking) => {

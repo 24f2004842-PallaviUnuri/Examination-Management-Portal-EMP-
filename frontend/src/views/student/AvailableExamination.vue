@@ -60,6 +60,18 @@ const availableCourses = computed(() => {
   return Array.from(courseMap.values())
 })
 
+const formatDateTime = (dateTime) => {
+  if (!dateTime) return '—'
+
+  return new Date(dateTime).toLocaleString('en-IN', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit'
+  })
+}
+
 const viewSlots = (examId) => {
   router.push(`/student/examinations/${examId}/slots`)
 }
@@ -195,12 +207,12 @@ onMounted(() => {
               <div class="border-top pt-3 mb-3">
                 <div class="small mb-1">
                   <strong>Booking Opens:</strong>
-                  {{ examination.slot_booking_start }}
+                  {{ formatDateTime(examination.slot_booking_start) }}
                 </div>
 
                 <div class="small">
                   <strong>Booking Closes:</strong>
-                  {{ examination.slot_booking_end }}
+                  {{ formatDateTime(examination.slot_booking_end) }}
                 </div>
               </div>
 

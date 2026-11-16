@@ -35,7 +35,6 @@ async function createRubrics() {
 
         if (editingRubricId.value) {
 
-            // Update existing rubric
             await api.put(
                 `admin/rubrics/${editingRubricId.value}`,
                 payload
@@ -45,7 +44,6 @@ async function createRubrics() {
 
         } else {
 
-            // Create new rubric
             await api.post(
                 `admin/examinations/${examId}/rubrics`,
                 payload
@@ -55,7 +53,6 @@ async function createRubrics() {
 
         }
 
-        // Reset form
         criterion.value = {
             name: '',
             max_marks: 40,
@@ -65,7 +62,6 @@ async function createRubrics() {
 
         editingRubricId.value = null
 
-        // Refresh rubric list
         fetchRubrics()
 
     } catch (error) {
@@ -201,8 +197,6 @@ onMounted(() => {
                         </div>
                     </div>
 
-
-
                     <div class="mb-3">
                         <label class="form-label">Description</label>
                         <textarea class="form-control" rows="3" v-model="criterion.description"></textarea>
@@ -224,10 +218,9 @@ onMounted(() => {
             </div>
         </div>
 
-
         <div class="mt-4">
 
-            <!--Existing Rubrics-->
+            
 
             <h4>Existing Rubrics</h4>
 

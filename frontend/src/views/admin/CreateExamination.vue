@@ -6,12 +6,8 @@ import api from '@/services/api'
 const route = useRoute()
 const router = useRouter()
 
-// Store courses
 const courses = ref([])
 
-
-
-// Examination form
 const form = reactive({
     name: '',
     course_id: '',
@@ -25,7 +21,6 @@ const form = reactive({
     status: ''
 })
 
-// Fetch courses
 async function fetchCourses() {
     try {
         const response = await api.get('/admin/course')
@@ -36,21 +31,18 @@ async function fetchCourses() {
     }
 }
 
-// Create examination
 async function createExamination() {
 
-    // Validate dates
-    if (new Date(form.slot_creation_start) >= new Date(form.slot_creation_end)) {
+    if (form.slot_creation_start >= form.slot_creation_end) {
         alert('Slot creation end must be after start.')
         return
     }
 
-    if (new Date(form.slot_booking_start) >= new Date(form.slot_booking_end)) {
+    if (form.slot_booking_start >= form.slot_booking_end) {
         alert('Slot booking end must be after start.')
         return
     }
 
-    // Prepare data
     const payload = {
         ...form,
         course_id: Number(form.course_id),
@@ -73,7 +65,6 @@ async function createExamination() {
     }
 }
 
-// Fetch courses when page loads
 onMounted(async () => {
     await fetchCourses()
 })
@@ -82,7 +73,7 @@ onMounted(async () => {
 <template>
     <div class="container py-4">
 
-        <!-- Heading -->
+        
         <div class="mb-4">
             <h3 class="fw-bold">Create Examination</h3>
             <p class="text-muted">
@@ -90,13 +81,13 @@ onMounted(async () => {
             </p>
         </div>
 
-        <!-- Form Card -->
+        
         <div class="card shadow-sm">
             <div class="card-body p-4">
 
                 <form @submit.prevent="createExamination">
 
-                    <!-- Examination Name -->
+                    
                     <div class="mb-3">
                         <label class="form-label fw-semibold">
                             Examination Name
@@ -106,7 +97,7 @@ onMounted(async () => {
                             required />
                     </div>
 
-                    <!-- Course -->
+                    
                     <div class="mb-3">
                         <label class="form-label fw-semibold">
                             Course
@@ -123,7 +114,7 @@ onMounted(async () => {
                         </select>
                     </div>
 
-                    <!-- Examination Type -->
+                    
                     <div class="mb-3">
                         <label class="form-label fw-semibold">
                             Examination Type
@@ -141,7 +132,7 @@ onMounted(async () => {
                         </select>
                     </div>
 
-                    <!-- Duration and Maximum Marks -->
+                    
                     <div class="row">
 
                         <div class="col-md-6 mb-3">
@@ -166,7 +157,7 @@ onMounted(async () => {
 
                     <hr class="my-4" />
 
-                    <!-- Slot Creation Period -->
+                    
                     <h5 class="fw-semibold mb-3">
                         Slot Creation Period
                     </h5>
@@ -199,7 +190,7 @@ onMounted(async () => {
 
                     <hr class="my-4" />
 
-                    <!-- Slot Booking Period -->
+                    
                     <h5 class="fw-semibold mb-3">
                         Slot Booking Period
                     </h5>
@@ -234,7 +225,6 @@ onMounted(async () => {
 
                     <hr class="my-4" />
 
-
                     <div class="mb-4">
                         <h5 class="fw-semibold mb-2">
                             <i class="bi bi-activity me-2"></i>
@@ -251,8 +241,7 @@ onMounted(async () => {
                         </button>
                     </div>
 
-
-                    <!-- Buttons -->
+                    
                     <div class="d-flex gap-2">
 
                         <button type="submit" class="btn btn-primary">

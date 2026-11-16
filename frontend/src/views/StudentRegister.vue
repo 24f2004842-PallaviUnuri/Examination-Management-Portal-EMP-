@@ -41,18 +41,31 @@ async function registerStudent() {
 }
 </script>
 
-
-
 <template>
-  <div class="container mt-5">
-    <div class="card p-4 mx-auto" style="max-width: 450px">
+  <div class="min-vh-100 bg-light">
+    <nav class="navbar navbar-dark bg-primary">
+      <div class="container">
+        <router-link to="/" class="navbar-brand fw-bold">
+          <i class="bi bi-book"></i> EMP
+        </router-link>
+        <span class="h5 text-white mb-0">Examination Management Portal</span>
+      </div>
+    </nav>
 
-      <h3 class="text-center mb-4">Student Registration</h3>
+    <div class="container d-flex justify-content-center align-items-center" style="min-height: 85vh">
+      <div class="card shadow border-0" style="width: 100%; max-width: 600px">
+        <div class="card-header bg-white py-3">
+          <h5 class="mb-0 fw-semibold">Student Registration</h5>
+        </div>
 
-      <form @submit.prevent="registerStudent">
+        <div class="card-body p-4">
+          <h4 class="fw-semibold mb-1">Create your student account</h4>
+          <p class="text-muted mb-4">Enter your details to register for the portal.</p>
+
+          <form @submit.prevent="registerStudent">
 
         <div class="mb-3">
-          <label>Full Name</label>
+          <label class="form-label">Full Name</label>
           <input
             type="text"
             class="form-control"
@@ -62,7 +75,7 @@ async function registerStudent() {
         </div>
 
         <div class="mb-3">
-          <label>Username</label>
+          <label class="form-label">Username</label>
           <input
             type="text"
             class="form-control"
@@ -72,7 +85,7 @@ async function registerStudent() {
         </div>
 
         <div class="mb-3">
-          <label>Email</label>
+          <label class="form-label">Email</label>
           <input
             type="email"
             class="form-control"
@@ -82,7 +95,7 @@ async function registerStudent() {
         </div>
 
         <div class="mb-3">
-          <label>Password</label>
+          <label class="form-label">Password</label>
           <input
             type="password"
             class="form-control"
@@ -95,16 +108,20 @@ async function registerStudent() {
           Register
         </button>
 
-      </form>
+          </form>
 
-      <p class="text-success mt-3">{{ message }}</p>
-      <p class="text-danger">{{ error }}</p>
+          <div v-if="message" class="alert alert-success mt-3 mb-0">{{ message }}</div>
+          <div v-if="error" class="alert alert-danger mt-3 mb-0">{{ error }}</div>
+        </div>
 
-      <div class="text-center mt-3">
-        Already registered?
-        <router-link to="/login">Login</router-link>
+        <div class="card-footer bg-white text-center py-3">
+          <span class="text-muted">Already registered?</span>
+          <router-link to="/login" class="text-decoration-none ms-1">Login</router-link>
+        </div>
+        <div class="text-center pb-3">
+          <router-link to="/" class="text-secondary text-decoration-none">Back to Home</router-link>
+        </div>
       </div>
-
     </div>
   </div>
 </template>

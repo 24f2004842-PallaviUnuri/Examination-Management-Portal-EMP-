@@ -33,7 +33,6 @@ const routes = [
   { path: '/', component: LandingPage }, 
   { path: '/login', component: LoginView }, 
   
-  // Admin Dashboard (Correctly using Relative Paths)
   { 
     path: '/admin', 
     component: DashboardHome, 
@@ -57,7 +56,6 @@ const routes = [
     ] 
   }, 
   
-  // Student Registration 
   { path: '/register', component: StudentRegister }, 
   { 
     path: '/student', 
@@ -66,14 +64,13 @@ const routes = [
     children: [ 
       { path: 'dashboard', component: StudentDashboardHome }, 
       { path: 'examinations', name: 'AvailableExamination', component: () => import('@/views/student/AvailableExamination.vue') }, 
-      { path: 'examinations/:exam_id/slots', name: 'StudentExamSlots', component: StudentExamSlots, meta: { requiresAuth: true, role: 'student' } }, 
+      { path: 'examinations/:exam_id/slots', name: 'StudentExamSlots', component: StudentExamSlots }, 
       { path: 'history', component: ExaminationHistory }, 
       { path: 'bookings', component: MyBookings },
       { path: 'profile', component: StudentProfile }
     ] 
   }, 
   
-  // Examiner Dashboard 
   { 
     path: '/examiner', 
     component: ExaminerDashboard, 

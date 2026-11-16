@@ -6,10 +6,8 @@ import api from '@/services/api'
 const route = useRoute()
 const router = useRouter()
 
-// Store courses
 const courses = ref([])
 
-// Examination form
 const form = reactive({
     name: '',
     course_id: '',
@@ -23,10 +21,8 @@ const form = reactive({
     status: ''
 })
 
-// Loading
 const loading = ref(true)
 
-// Fetch courses
 async function fetchCourses() {
     try {
         const response = await api.get('/admin/course')
@@ -37,16 +33,12 @@ async function fetchCourses() {
     }
 }
 
-
-// Format datetime for datetime-local input
 function formatDateTime(dateTime) {
     if (!dateTime) return ''
 
     return dateTime.slice(0, 16)
 }
 
-
-// Fetch examination
 async function fetchExamination() {
     try {
         const response = await api.get(
@@ -88,38 +80,29 @@ async function fetchExamination() {
     }
 }
 
-
-// Update examination
 async function updateExamination() {
 
-    // Validate slot creation dates
     if (
-        new Date(form.slot_creation_start) >=
-        new Date(form.slot_creation_end)
+        form.slot_creation_start >= form.slot_creation_end
     ) {
         alert('Slot creation end must be after start.')
         return
     }
 
-    // Validate slot booking dates
     if (
-        new Date(form.slot_booking_start) >=
-        new Date(form.slot_booking_end)
+        form.slot_booking_start >= form.slot_booking_end
     ) {
         alert('Slot booking end must be after start.')
         return
     }
 
-    // Booking should start after slot creation
     if (
-        new Date(form.slot_booking_start) <
-        new Date(form.slot_creation_end)
+        form.slot_booking_start < form.slot_creation_end
     ) {
         alert('Booking must start after slot creation ends.')
         return
     }
 
-    // Prepare payload
     const payload = {
         name: form.name,
         course_id: Number(form.course_id),
@@ -158,20 +141,17 @@ async function updateExamination() {
     }
 }
 
-
-// Fetch data when page loads
 onMounted(async () => {
     await fetchCourses()
     await fetchExamination()
 })
 </script>
 
-
 <template>
 
     <div class="container py-4">
 
-        <!-- Heading -->
+        
         <div class="mb-4">
 
             <h3 class="fw-bold">
@@ -184,8 +164,7 @@ onMounted(async () => {
 
         </div>
 
-
-        <!-- Loading -->
+        
         <div v-if="loading" class="text-center py-5">
 
             <div class="spinner-border"></div>
@@ -196,16 +175,14 @@ onMounted(async () => {
 
         </div>
 
-
-        <!-- Form -->
+        
         <div v-else class="card shadow-sm">
 
             <div class="card-body p-4">
 
                 <form @submit.prevent="updateExamination">
 
-
-                    <!-- Examination Name -->
+                    
                     <div class="mb-3">
 
                         <label class="form-label fw-semibold">
@@ -221,8 +198,7 @@ onMounted(async () => {
 
                     </div>
 
-
-                    <!-- Course -->
+                    
                     <div class="mb-3">
 
                         <label class="form-label fw-semibold">
@@ -251,8 +227,7 @@ onMounted(async () => {
 
                     </div>
 
-
-                    <!-- Examination Type -->
+                    
                     <div class="mb-3">
 
                         <label class="form-label fw-semibold">
@@ -289,8 +264,7 @@ onMounted(async () => {
 
                     </div>
 
-
-                    <!-- Duration and Marks -->
+                    
                     <div class="row">
 
                         <div class="col-md-6 mb-3">
@@ -308,7 +282,6 @@ onMounted(async () => {
                             />
 
                         </div>
-
 
                         <div class="col-md-6 mb-3">
 
@@ -328,11 +301,9 @@ onMounted(async () => {
 
                     </div>
 
-
                     <hr class="my-4" />
 
-
-                    <!-- Slot Creation -->
+                    
                     <h5 class="fw-semibold mb-3">
                         Slot Creation Period
                     </h5>
@@ -340,7 +311,6 @@ onMounted(async () => {
                     <p class="text-muted small">
                         Define when examiners can create examination slots.
                     </p>
-
 
                     <div class="row">
 
@@ -359,7 +329,6 @@ onMounted(async () => {
 
                         </div>
 
-
                         <div class="col-md-6 mb-3">
 
                             <label class="form-label fw-semibold">
@@ -377,11 +346,9 @@ onMounted(async () => {
 
                     </div>
 
-
                     <hr class="my-4" />
 
-
-                    <!-- Slot Booking -->
+                    
                     <h5 class="fw-semibold mb-3">
                         Slot Booking Period
                     </h5>
@@ -389,7 +356,6 @@ onMounted(async () => {
                     <p class="text-muted small">
                         Define when students can book available examination slots.
                     </p>
-
 
                     <div class="row">
 
@@ -408,7 +374,6 @@ onMounted(async () => {
 
                         </div>
 
-
                         <div class="col-md-6 mb-3">
 
                             <label class="form-label fw-semibold">
@@ -426,11 +391,9 @@ onMounted(async () => {
 
                     </div>
 
-
                     <hr class="my-4" />
 
-
-                    <!-- Examination Status -->
+                    
                     <div class="mb-4">
 
                         <h5 class="fw-semibold mb-2">
@@ -444,7 +407,6 @@ onMounted(async () => {
                         <p class="text-muted small">
                             Current status of the examination.
                         </p>
-
 
                         <button
                             type="button"
@@ -460,8 +422,7 @@ onMounted(async () => {
 
                     </div>
 
-
-                    <!-- Buttons -->
+                    
                     <div class="d-flex gap-2">
 
                         <button
@@ -470,7 +431,6 @@ onMounted(async () => {
                         >
                             Update Examination
                         </button>
-
 
                         <button
                             type="button"

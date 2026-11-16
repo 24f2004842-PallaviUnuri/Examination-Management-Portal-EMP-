@@ -10,7 +10,6 @@ const searchQuery = ref('')
 const statusFilter = ref('')
 const loading = ref(false)
 
-// Reschedule modal state
 const rescheduleModal = ref(false)
 const selectedBooking = ref(null)
 const newSlotId = ref('')
@@ -82,8 +81,14 @@ async function submitReschedule() {
 function statusBadge(status) {
   if (status === 'booked') return 'bg-primary'
   if (status === 'cancelled') return 'bg-danger'
-  if (status === 'completed') return 'bg-success'
+  if (status === 'completed') return 'bg-primary'
   return 'bg-secondary'
+}
+
+function formatDate(date) {
+  if (!date) return '-'
+  const value = /^\d{4}-\d{2}-\d{2}$/.test(date) ? new Date(`${date}T00:00:00`) : new Date(date)
+  return value.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
 }
 
 onMounted(() => fetchBookings())
@@ -100,7 +105,7 @@ onMounted(() => fetchBookings())
     <div v-if="message" class="alert alert-success">{{ message }}</div>
     <div v-if="errorMessage && !rescheduleModal" class="alert alert-danger">{{ errorMessage }}</div>
 
-    <!-- Filter Bar -->
+    
     <div class="card shadow-sm mb-4">
       <div class="card-body">
         <div class="row g-2 align-items-end">
@@ -133,7 +138,7 @@ onMounted(() => fetchBookings())
       </div>
     </div>
 
-    <!-- Bookings Table -->
+    
     <div class="card shadow-sm">
       <div class="card-body p-0">
         <div v-if="loading" class="text-center py-4">
@@ -165,7 +170,7 @@ onMounted(() => fetchBookings())
                   <div class="text-muted small">{{ booking.course_name }}</div>
                 </td>
                 <td>{{ booking.examiner_name }}</td>
-                <td>{{ booking.slot_date }}</td>
+                <td>{{ formatDate(booking.slot_date) }}</td>
                 <td class="small">{{ booking.slot_start_time }} - {{ booking.slot_end_time }}</td>
                 <td>
                   <span class="badge" :class="statusBadge(booking.status)">
@@ -192,7 +197,7 @@ onMounted(() => fetchBookings())
       </div>
     </div>
 
-    <!-- Reschedule Modal -->
+    
     <div v-if="rescheduleModal" class="modal d-block" style="background: rgba(0,0,0,0.5);">
       <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content">
@@ -219,7 +224,7 @@ onMounted(() => fetchBookings())
                   :value="slot.id"
                   :disabled="slot.id === selectedBooking?.slot_id || slot.booked_count >= slot.max_capacity"
                 >
-                  {{ slot.date }} {{ slot.start_time }}–{{ slot.end_time }}
+                  {{ formatDate(slot.date) }} {{ slot.start_time }}–{{ slot.end_time }}
                   | {{ slot.examiner_name }}
                   | {{ slot.booked_count }}/{{ slot.max_capacity }} booked
                   <span v-if="slot.booked_count >= slot.max_capacity"> (FULL)</span>

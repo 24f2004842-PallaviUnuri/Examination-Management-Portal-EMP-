@@ -7,6 +7,12 @@ const error = ref(null)
 const message = ref('')
 const cancelling = ref(null)
 
+function formatDate(date) {
+  if (!date) return '—'
+  const value = /^\d{4}-\d{2}-\d{2}$/.test(date) ? new Date(`${date}T00:00:00`) : new Date(date)
+  return value.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
+}
+
 async function loadBookings() {
   try {
     const response = await api.get('/student/bookings')
@@ -93,7 +99,7 @@ onMounted(async () => {
                   <span class="badge bg-secondary">{{ book.examination.exam_type }}</span>
                 </td>
 
-                <td>{{ book.slot.date }}</td>
+                <td>{{ formatDate(book.slot.date) }}</td>
 
                 <td class="small text-muted">
                   {{ book.slot.start_time }} – {{ book.slot.end_time }}

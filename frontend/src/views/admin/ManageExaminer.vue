@@ -15,11 +15,6 @@ const errorMessage = ref('')
 const successMessage = ref('')
 const loading = ref(false)
 
-
-// ============================================================
-// Fetch all examiners
-// ============================================================
-
 async function fetchExaminers() {
     try {
         const response = await api.get('/admin/examiners')
@@ -34,11 +29,6 @@ async function fetchExaminers() {
             'Unable to fetch examiners.'
     }
 }
-
-
-// ============================================================
-// Fetch examiners assigned to this examination
-// ============================================================
 
 async function fetchAssignedExaminers() {
     try {
@@ -57,11 +47,6 @@ async function fetchAssignedExaminers() {
             'Unable to fetch assigned examiners.'
     }
 }
-
-
-// ============================================================
-// Assign examiner
-// ============================================================
 
 async function assignExaminer() {
 
@@ -104,11 +89,6 @@ async function assignExaminer() {
     }
 }
 
-
-// ============================================================
-// Remove examiner
-// ============================================================
-
 async function removeExaminer(examinerId) {
 
     if (!confirm('Are you sure you want to remove this examiner?')) {
@@ -140,19 +120,9 @@ async function removeExaminer(examinerId) {
     }
 }
 
-
-// ============================================================
-// Go back
-// ============================================================
-
 function goBack() {
     router.push('/admin/examinations')
 }
-
-
-// ============================================================
-// Page load
-// ============================================================
 
 onMounted(async () => {
     await fetchExaminers()
@@ -160,12 +130,11 @@ onMounted(async () => {
 })
 </script>
 
-
 <template>
 
     <div class="container-fluid py-3">
 
-        <!-- Page Header -->
+        
         <div class="mb-4">
 
             <button
@@ -185,8 +154,7 @@ onMounted(async () => {
 
         </div>
 
-
-        <!-- Success Message -->
+        
         <div
             v-if="successMessage"
             class="alert alert-success"
@@ -194,8 +162,7 @@ onMounted(async () => {
             {{ successMessage }}
         </div>
 
-
-        <!-- Error Message -->
+        
         <div
             v-if="errorMessage"
             class="alert alert-danger"
@@ -203,8 +170,7 @@ onMounted(async () => {
             {{ errorMessage }}
         </div>
 
-
-        <!-- Assign Examiner -->
+        
         <div class="card shadow-sm mb-4">
 
             <div class="card-header bg-white">
@@ -214,7 +180,6 @@ onMounted(async () => {
                 </h5>
 
             </div>
-
 
             <div class="card-body">
 
@@ -249,7 +214,6 @@ onMounted(async () => {
 
                     </div>
 
-
                     <div class="col-md-4">
 
                         <button
@@ -268,8 +232,7 @@ onMounted(async () => {
 
         </div>
 
-
-        <!-- Assigned Examiners -->
+        
         <div class="card shadow-sm">
 
             <div class="card-header bg-white">
@@ -280,7 +243,6 @@ onMounted(async () => {
 
             </div>
 
-
             <div class="card-body">
 
                 <div
@@ -289,7 +251,6 @@ onMounted(async () => {
                 >
                     No examiners assigned to this examination.
                 </div>
-
 
                 <div
                     v-else
@@ -311,7 +272,6 @@ onMounted(async () => {
                             </tr>
 
                         </thead>
-
 
                         <tbody>
 

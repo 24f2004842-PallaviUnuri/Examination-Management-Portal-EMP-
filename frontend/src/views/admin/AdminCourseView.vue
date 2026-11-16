@@ -10,14 +10,12 @@ const courses = ref([])
 const loading = ref(false)
 const errorMessage = ref('')
 
-// Navigate to Create Course
 function goToCreateCourse() {
     router.push('/admin/course/create')
 }
 function editCourse(courseId) {
     router.push(`/admin/course/${courseId}`)
 }
-// Fetch courses
 async function fetchCourse() {
 
     loading.value = true
@@ -83,7 +81,6 @@ async function deleteCourse(courseId) {
         }
     }
 }
-// Fetch courses when page loads
 onMounted(() => {
     fetchCourse()
 })
@@ -92,7 +89,7 @@ onMounted(() => {
 <template>
     <div class="container-fluid py-3">
 
-        <!-- Page Heading -->
+        
         <div class="mb-4">
             <h3 class="fw-bold">Course Management</h3>
             <p class="text-muted">
@@ -100,7 +97,7 @@ onMounted(() => {
             </p>
         </div>
 
-        <!-- Course Table -->
+        
         <div class="card shadow-sm">
 
             <div class="card-header bg-white d-flex justify-content-between align-items-center">
@@ -116,7 +113,7 @@ onMounted(() => {
 
             <div class="card-body">
 
-                <!-- Loading -->
+                
                 <div v-if="loading" class="text-center py-4">
                     <div class="spinner-border text-primary" role="status">
                         <span class="visually-hidden">Loading...</span>
@@ -126,7 +123,7 @@ onMounted(() => {
                     </p>
                 </div>
 
-                <!-- Error -->
+                
                 <div v-else-if="errorMessage" class="alert alert-danger d-flex justify-content-between align-items-center">
                     <span>{{ errorMessage }}</span>
 
@@ -138,7 +135,7 @@ onMounted(() => {
                     </button>
                 </div>
 
-                <!-- Table -->
+                
                 <div v-else class="table-responsive">
 
                     <table class="table table-hover align-middle">
@@ -184,7 +181,7 @@ onMounted(() => {
                                 </td>
                             </tr>
 
-                            <!-- Empty state -->
+                            
                             <tr v-if="courses.length === 0">
                                 <td colspan="6" class="text-center text-muted py-4">
                                     No courses found.

@@ -7,6 +7,12 @@ const errorMessage = ref('')
 const searchQuery = ref('')
 const loading = ref(false)
 
+function formatDate(date) {
+  if (!date) return '-'
+  const value = /^\d{4}-\d{2}-\d{2}$/.test(date) ? new Date(`${date}T00:00:00`) : new Date(date)
+  return value.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
+}
+
 async function fetchSlots() {
   try {
     loading.value = true
@@ -34,7 +40,7 @@ onMounted(() => fetchSlots())
 
     <div v-if="errorMessage" class="alert alert-danger">{{ errorMessage }}</div>
 
-    <!-- Search -->
+    
     <div class="card shadow-sm mb-4">
       <div class="card-body">
         <div class="row g-2 align-items-end">
@@ -58,7 +64,7 @@ onMounted(() => fetchSlots())
       </div>
     </div>
 
-    <!-- Slots Table -->
+    
     <div class="card shadow-sm">
       <div class="card-body p-0">
         <div v-if="loading" class="text-center py-4">
@@ -84,7 +90,7 @@ onMounted(() => fetchSlots())
                 <td>{{ slot.examination_name }}</td>
                 <td class="text-muted small">{{ slot.course_name }}</td>
                 <td>{{ slot.examiner_name }}</td>
-                <td>{{ slot.date }}</td>
+                <td>{{ formatDate(slot.date) }}</td>
                 <td class="small">{{ slot.start_time }} - {{ slot.end_time }}</td>
                 <td>{{ slot.booked_count }}/{{ slot.max_capacity }}</td>
                 <td>
@@ -93,7 +99,8 @@ onMounted(() => fetchSlots())
                     :class="{
                       'bg-success': slot.status === 'available',
                       'bg-danger': slot.status === 'full',
-                      'bg-secondary': slot.status === 'closed',
+                      'bg-primary': slot.status === 'completed',
+                      'bg-warning': slot.status === 'cancelled',
                     }"
                   >
                     {{ slot.status }}

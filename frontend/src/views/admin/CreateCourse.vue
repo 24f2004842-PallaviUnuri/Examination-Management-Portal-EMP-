@@ -19,7 +19,6 @@ async function createCourse() {
 
         alert('Course Created Successfully!')
 
-        // Reset form
         form.name = ''
         form.code = ''
         form.description = ''
@@ -51,19 +50,19 @@ async function createCourse() {
 <template>
     <div class="container py-4">
 
-        <!-- Heading -->
+        
         <div class="mb-4">
             <h3 class="fw-bold">Create Course</h3>
             <p class="text-muted">Add a new course to the system.</p>
         </div>
 
-        <!-- Form Card -->
+        
         <div class="card shadow-sm">
             <div class="card-body p-4">
 
                 <form @submit.prevent="createCourse">
 
-                    <!-- Course Name -->
+                    
                     <div class="mb-3">
                         <label class="form-label fw-semibold">
                             Course Name
@@ -78,7 +77,7 @@ async function createCourse() {
                         />
                     </div>
 
-                    <!-- Course Code -->
+                    
                     <div class="mb-3">
                         <label class="form-label fw-semibold">
                             Course Code
@@ -93,7 +92,7 @@ async function createCourse() {
                         />
                     </div>
 
-                    <!-- Description -->
+                    
                     <div class="mb-3">
                         <label class="form-label fw-semibold">
                             Description
@@ -107,7 +106,7 @@ async function createCourse() {
                         ></textarea>
                     </div>
 
-                    <!-- Status -->
+                    
                     <div class="mb-4">
                         <label class="form-label fw-semibold">
                             Course Status
@@ -123,7 +122,7 @@ async function createCourse() {
                         </select>
                     </div>
 
-                    <!-- Buttons -->
+                    
                     <div class="d-flex gap-2">
                         <button
                             type="submit"

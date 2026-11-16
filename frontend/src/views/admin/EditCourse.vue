@@ -13,7 +13,6 @@ const form = reactive({
     status: 'active'
 })
 
-// Fetch Course
 async function fetchCourse() {
     try {
         const response = await api.get(
@@ -33,8 +32,6 @@ async function fetchCourse() {
     }
 }
 
-
-// Update Course
 async function updateCourse() {
 
     const payload = {
@@ -86,18 +83,15 @@ async function updateCourse() {
     }
 }
 
-
-
 onMounted(async () => {
     await fetchCourse()
 })
 </script>
 
-
 <template>
     <div class="container py-4">
 
-        <!-- Heading -->
+        
         <div class="mb-4">
             <h3 class="fw-bold">Edit Course</h3>
 
@@ -106,14 +100,13 @@ onMounted(async () => {
             </p>
         </div>
 
-
-        <!-- Form Card -->
+        
         <div class="card shadow-sm">
             <div class="card-body p-4">
 
                 <form @submit.prevent="updateCourse">
 
-                    <!-- Course Name -->
+                    
                     <div class="mb-3">
 
                         <label class="form-label fw-semibold">
@@ -130,8 +123,7 @@ onMounted(async () => {
 
                     </div>
 
-
-                    <!-- Course Code -->
+                    
                     <div class="mb-3">
 
                         <label class="form-label fw-semibold">
@@ -148,8 +140,7 @@ onMounted(async () => {
 
                     </div>
 
-
-                    <!-- Description -->
+                    
                     <div class="mb-3">
 
                         <label class="form-label fw-semibold">
@@ -165,8 +156,7 @@ onMounted(async () => {
 
                     </div>
 
-
-                    <!-- Status -->
+                    
                     <div class="mb-4">
 
                         <label class="form-label fw-semibold">
@@ -191,8 +181,7 @@ onMounted(async () => {
 
                     </div>
 
-
-                    <!-- Buttons -->
+                    
                     <div class="d-flex gap-2">
 
                         <button
@@ -201,7 +190,6 @@ onMounted(async () => {
                         >
                             Update Course
                         </button>
-
 
                        
 

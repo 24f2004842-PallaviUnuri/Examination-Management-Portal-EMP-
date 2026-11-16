@@ -1,7 +1,7 @@
 <template>
     <div class="container-fluid py-4">
 
-        <!-- Page Header -->
+        
         <div class="d-flex justify-content-between align-items-center mb-4">
             <div>
                 <h2 class="fw-bold mb-1">Students</h2>
@@ -11,13 +11,13 @@
             </div>
         </div>
 
-        <!-- Search and Filter -->
+        
         <div class="card shadow-sm mb-4">
             <div class="card-body">
 
                 <div class="row">
 
-                    <!-- Search -->
+                    
                     <div class="col-md-8 mb-3 mb-md-0">
                         <label class="form-label fw-semibold">
                             Search Student
@@ -27,7 +27,7 @@
                             v-model="searchText" />
                     </div>
 
-                    <!-- Status Filter -->
+                    
                     <div class="col-md-4">
                         <label class="form-label fw-semibold">
                             Account Status
@@ -46,7 +46,7 @@
             </div>
         </div>
 
-        <!-- Students Table -->
+        
         <div class="card shadow-sm">
 
             <div class="card-body">
@@ -61,7 +61,7 @@
                     </span>
                 </div>
 
-                <!-- Loading -->
+                
                 <div v-if="loading" class="text-center py-4">
                     <div class="spinner-border"></div>
                     <p class="text-muted mt-2 mb-0">
@@ -69,19 +69,19 @@
                     </p>
                 </div>
 
-                <!-- Error -->
+                
                 <div v-else-if="error" class="alert alert-danger">
                     {{ error }}
                 </div>
 
-                <!-- Empty -->
+                
                 <div v-else-if="filteredStudents.length === 0" class="text-center py-5">
                     <p class="text-muted mb-0">
                         No students found.
                     </p>
                 </div>
 
-                <!-- Table -->
+                
                 <div v-else class="table-responsive">
 
                     <table class="table table-hover align-middle">
@@ -125,7 +125,7 @@
 
                                 <td class="text-end">
 
-                                    <button class="btn btn-sm btn-outline-primary" @click="viewStudent(student)">
+                                    <button type="button" class="btn btn-sm btn-outline-primary" @click="viewStudent(student)">
                                         View
                                     </button>
 
@@ -142,9 +142,8 @@
             </div>
         </div>
 
-
-        <!-- Student Details -->
-        <div v-if="selectedStudent" class="card shadow-sm mt-4">
+        
+        <div v-if="selectedStudent" ref="studentDetails" class="card shadow-sm mt-4">
 
             <div class="card-body">
 
@@ -160,7 +159,6 @@
 
                 </div>
 
-
                 <div class="row">
 
                     <div class="col-md-6 mb-3">
@@ -173,7 +171,6 @@
                         </p>
                     </div>
 
-
                     <div class="col-md-6 mb-3">
                         <label class="text-muted small">
                             Username
@@ -184,7 +181,6 @@
                         </p>
                     </div>
 
-
                     <div class="col-md-6 mb-3">
                         <label class="text-muted small">
                             Email
@@ -194,7 +190,6 @@
                             {{ selectedStudent.email }}
                         </p>
                     </div>
-
 
                     <div class="col-md-6 mb-3">
                         <label class="text-muted small">
@@ -208,7 +203,6 @@
                         </p>
                     </div>
 
-
                     <div class="col-md-6 mb-3">
                         <label class="text-muted small">
                             Registered On
@@ -218,7 +212,6 @@
                             {{ formatDate(selectedStudent.created_at) }}
                         </p>
                     </div>
-
 
                     <div class="col-md-6 mb-3">
                         <label class="text-muted small">
@@ -232,8 +225,7 @@
 
                 </div>
 
-
-                <!-- Status Actions -->
+                
                 <hr />
 
                 <h6 class="fw-semibold mb-3">
@@ -242,21 +234,19 @@
 
                 <div class="d-flex gap-2 flex-wrap">
 
-                    <!-- Activate -->
+                    
                     <button v-if="selectedStudent.account_status !== 'active'" class="btn btn-success"
                         @click="updateStatus('active')">
                         Activate
                     </button>
 
-
-                    <!-- Suspend -->
+                    
                     <button v-if="selectedStudent.account_status !== 'suspended'" class="btn btn-warning"
                         @click="updateStatus('suspended')">
                         Suspend
                     </button>
 
-
-                    <!-- Deactivate -->
+                    
                     <button v-if="selectedStudent.account_status !== 'deactivated'" class="btn btn-danger"
                         @click="updateStatus('deactivated')">
                         Deactivate
@@ -269,7 +259,6 @@
 
     </div>
 </template>
-
 
 <script>
 import api from "@/services/api";
@@ -295,7 +284,6 @@ export default {
         };
     },
 
-
     computed: {
 
         filteredStudents() {
@@ -319,12 +307,7 @@ export default {
 
     },
 
-
     methods: {
-
-        // ============================================================
-        // Get all students
-        // ============================================================
 
         async fetchStudents() {
 
@@ -350,34 +333,14 @@ export default {
             }
         },
 
-
-        // ============================================================
-        // View student
-        // ============================================================
-
         async viewStudent(student) {
-
-            try {
-
-                const response = await api.get(
-                    `/admin/students/${student.id}`
-                );
-
-                this.selectedStudent = response.data;
-
-            } catch (error) {
-
-                console.error(error);
-
-                alert("Failed to load student details.");
-
-            }
+            this.selectedStudent = student;
+            await this.$nextTick();
+            this.$refs.studentDetails?.scrollIntoView({
+                behavior: "smooth",
+                block: "start"
+            });
         },
-
-
-        // ============================================================
-        // Update student status
-        // ============================================================
 
         async updateStatus(status) {
 
@@ -400,7 +363,6 @@ export default {
 
                 this.selectedStudent = response.data.student;
 
-                // Update table
                 const index = this.students.findIndex(
                     student => student.id === this.selectedStudent.id
                 );
@@ -417,11 +379,6 @@ export default {
 
             }
         },
-
-
-        // ============================================================
-        // Status badge
-        // ============================================================
 
         statusBadgeClass(status) {
 
@@ -440,23 +397,17 @@ export default {
             return "bg-secondary";
         },
 
-
-        // ============================================================
-        // Format date
-        // ============================================================
-
         formatDate(date) {
 
             if (!date) {
                 return "-";
             }
 
-            return new Date(date).toLocaleDateString();
+            return new Date(date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 
         }
 
     },
-
 
     mounted() {
 

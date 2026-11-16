@@ -50,27 +50,27 @@ async function handleLogin() {
 </script>
 
 <template>
-    <div class="container-fluid min-vh-100 bg-light">
+    <div class="min-vh-100 bg-light">
 
-        <!-- Navbar -->
-        <nav class="navbar bg-white border-bottom px-4">
-            <div class="container-fluid">
-                <router-link to="/" class="navbar-brand fw-bold text-primary">
-                    EMP
+        
+        <nav class="navbar navbar-dark bg-primary ">
+            <div class="container">
+                <router-link to="/" class="navbar-brand fw-bold ">
+                  <i class="bi bi-book"></i> EMP 
                 </router-link>
 
-                <span class="text-muted">
+                <span class="h5 text-white">
                     Examination Management Portal
                 </span>
             </div>
         </nav>
 
-        <!-- Login Form -->
+        
         <div class="container d-flex justify-content-center align-items-center"
              style="min-height: 85vh">
 
-            <div class="card shadow-sm border-0"
-                 style="width: 100%; max-width: 420px">
+            <div class="card shadow border-0"
+                 style="width: 100%; max-width: 600px; max-height: 1000px">
 
                 <div class="card-header bg-white py-3">
                     <h5 class="mb-0 fw-semibold">Login</h5>

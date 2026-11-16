@@ -6,6 +6,7 @@ import api from '@/services/api'
 const router = useRouter()
 
 const dashboard = ref({
+  name: '',
   assigned_exams: 0,
   total_slots: 0,
   booked_students: 0,
@@ -45,11 +46,14 @@ function manageSlot(examId) {
 }
 
 function formatDate(value) {
-  if (!value) {
-    return '-'
-  }
-
-  return new Date(value).toLocaleString()
+  if (!value) return '-'
+  return new Date(value).toLocaleString('en-IN', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit'
+  })
 }
 
 function statusClass(status) {
@@ -82,7 +86,7 @@ onMounted(async () => {
 <template>
   <div class="p-4">
     <div class="mb-4">
-      <h2 class="fw-bold">Examiner Dashboard</h2>
+      <h2 class="fw-bold">Welcome, {{ dashboard.name || 'Examiner' }}!</h2>
 
       <p class="text-muted mb-0">
         Overview of your assigned examinations and evaluation activities.
@@ -93,49 +97,57 @@ onMounted(async () => {
       {{ error }}
     </div>
 
-    <div class="row g-3 mb-4">
-      <div class="col-md-3">
-        <div class="card shadow-sm h-100">
+    <div class="row g-4 mb-4">
+      <div class="col-12 col-sm-6 col-xl-3">
+        <div class="card shadow-sm h-100 border-0">
           <div class="card-body">
-            <div class="text-muted small mb-1">Assigned Exams</div>
-
-            <h2 class="fw-bold mb-0">
+            <div class="d-flex align-items-center justify-content-between mb-2">
+              <p class="text-muted mb-0">Assigned Exams</p>
+              <i class="bi bi-file-earmark-text text-primary fs-4"></i>
+            </div>
+            <h2 class="fw-bold mb-0 text-primary">
               {{ dashboard.assigned_exams ?? 0 }}
             </h2>
           </div>
         </div>
       </div>
 
-      <div class="col-md-3">
-        <div class="card shadow-sm h-100">
+      <div class="col-12 col-sm-6 col-xl-3">
+        <div class="card shadow-sm h-100 border-0">
           <div class="card-body">
-            <div class="text-muted small mb-1">Total Slots</div>
-
-            <h2 class="fw-bold mb-0">
+            <div class="d-flex align-items-center justify-content-between mb-2">
+              <p class="text-muted mb-0">Total Slots</p>
+              <i class="bi bi-calendar3 text-info fs-4"></i>
+            </div>
+            <h2 class="fw-bold mb-0 text-info">
               {{ dashboard.total_slots || 0 }}
             </h2>
           </div>
         </div>
       </div>
 
-      <div class="col-md-3">
-        <div class="card shadow-sm h-100">
+      <div class="col-12 col-sm-6 col-xl-3">
+        <div class="card shadow-sm h-100 border-0">
           <div class="card-body">
-            <div class="text-muted small mb-1">Booked Students</div>
-
-            <h2 class="fw-bold mb-0">
+            <div class="d-flex align-items-center justify-content-between mb-2">
+              <p class="text-muted mb-0">Booked Students</p>
+              <i class="bi bi-people text-success fs-4"></i>
+            </div>
+            <h2 class="fw-bold mb-0 text-success">
               {{ dashboard.booked_students || 0 }}
             </h2>
           </div>
         </div>
       </div>
 
-      <div class="col-md-3">
-        <div class="card shadow-sm h-100">
+      <div class="col-12 col-sm-6 col-xl-3">
+        <div class="card shadow-sm h-100 border-0">
           <div class="card-body">
-            <div class="text-muted small mb-1">Pending Evaluations</div>
-
-            <h2 class="fw-bold mb-0">
+            <div class="d-flex align-items-center justify-content-between mb-2">
+              <p class="text-muted mb-0">Pending Evaluations</p>
+              <i class="bi bi-clipboard-check text-warning fs-4"></i>
+            </div>
+            <h2 class="fw-bold mb-0 text-warning">
               {{ dashboard.pending_evaluations || 0 }}
             </h2>
           </div>

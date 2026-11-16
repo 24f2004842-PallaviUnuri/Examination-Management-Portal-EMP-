@@ -1,4 +1,3 @@
-// src/services/api.js
 
 import axios from 'axios';
 
@@ -9,8 +8,6 @@ const api = axios.create({
     }
 });
 
-
-// Attach JWT token to every request
 api.interceptors.request.use((config) => {
 
     const token = localStorage.getItem('access_token');

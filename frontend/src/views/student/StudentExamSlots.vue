@@ -15,12 +15,18 @@ const bookingSlotId = ref(null)
 const error = ref('')
 const success = ref('')
 
+const formatDate = (date) => {
+  if (!date) return '—'
+  const value = /^\d{4}-\d{2}-\d{2}$/.test(date) ? new Date(`${date}T00:00:00`) : new Date(date)
+  return value.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
+}
+
 const hasActiveBooking = () => slots.value.some((slot) => slot.is_booked_by_student)
 
 const slotButtonLabel = (slot) => {
   if (bookingSlotId.value === slot.id) return 'Booking...'
   if (slot.is_booked_by_student) return 'Booked'
-  if (hasActiveBooking()) return 'Already booked'
+  if (hasActiveBooking()) return 'Cancel current booking first'
   if (slot.available_seats <= 0) return 'Full'
   return 'Book Slot'
 }
@@ -117,7 +123,7 @@ onMounted(() => {
       {{ success }}
     </div>
 
-    <div v-if="hasActiveBooking()" class="alert alert-info">
+    <div v-if="hasActiveBooking() && !success" class="alert alert-info">
       You already have a slot for this examination. Cancel that booking from My Bookings if you want
       to choose another slot.
     </div>
@@ -141,7 +147,7 @@ onMounted(() => {
         <div class="card h-100 shadow-sm">
           <div class="card-body d-flex flex-column">
             <h5 class="fw-bold">
-              {{ slot.date }}
+              {{ formatDate(slot.date) }}
             </h5>
 
             <div class="mb-3">

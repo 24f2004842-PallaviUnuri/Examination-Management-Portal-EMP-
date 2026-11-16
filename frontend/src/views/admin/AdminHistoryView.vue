@@ -6,6 +6,8 @@ const examinations = ref([])
 const errorMessage = ref('')
 const searchQuery = ref('')
 const loading = ref(false)
+const publishingExamId = ref(null)
+const actionMessage = ref('')
 
 async function fetchHistory() {
   try {
@@ -18,6 +20,20 @@ async function fetchHistory() {
     errorMessage.value = err.response?.data?.error || 'Unable to fetch history.'
   } finally {
     loading.value = false
+  }
+}
+
+async function publishResults(exam) {
+  try {
+    publishingExamId.value = exam.id
+    actionMessage.value = ''
+    const response = await api.post(`/admin/examinations/${exam.id}/publish-results`)
+    actionMessage.value = response.data.message
+    await fetchHistory()
+  } catch (err) {
+    errorMessage.value = err.response?.data?.error || 'Unable to publish results.'
+  } finally {
+    publishingExamId.value = null
   }
 }
 
@@ -44,8 +60,9 @@ onMounted(() => fetchHistory())
     </div>
 
     <div v-if="errorMessage" class="alert alert-danger">{{ errorMessage }}</div>
+    <div v-if="actionMessage" class="alert alert-success">{{ actionMessage }}</div>
 
-    <!-- Search -->
+    
     <div class="card shadow-sm mb-4">
       <div class="card-body">
         <div class="row g-2 align-items-end">
@@ -69,7 +86,7 @@ onMounted(() => fetchHistory())
       </div>
     </div>
 
-    <!-- History Table -->
+    
     <div class="card shadow-sm">
       <div class="card-body p-0">
         <div v-if="loading" class="text-center py-4">
@@ -86,6 +103,7 @@ onMounted(() => fetchHistory())
                 <th>Slots</th>
                 <th>Bookings</th>
                 <th>Completed</th>
+                <th>Results</th>
                 <th>Status</th>
                 <th>Created</th>
               </tr>
@@ -100,16 +118,27 @@ onMounted(() => fetchHistory())
                 <td>{{ exam.total_bookings }}</td>
                 <td>{{ exam.completed_bookings }}</td>
                 <td>
+                  <span class="small d-block mb-1">{{ exam.published_results }} published</span>
+                  <button
+                    v-if="exam.completed_bookings > exam.published_results"
+                    class="btn btn-sm btn-outline-success"
+                    :disabled="publishingExamId === exam.id"
+                    @click="publishResults(exam)"
+                  >{{ publishingExamId === exam.id ? 'Publishing…' : 'Publish results' }}</button>
+                  <span v-else-if="exam.published_results > 0" class="badge bg-success">Results published</span>
+                  <span v-else class="text-muted small">No evaluations</span>
+                </td>
+                <td>
                   <span class="badge" :class="statusBadge(exam.status)">
                     {{ exam.status }}
                   </span>
                 </td>
                 <td class="small text-muted">
-                  {{ new Date(exam.created_at).toLocaleDateString() }}
+                  {{ new Date(exam.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) }}
                 </td>
               </tr>
               <tr v-if="examinations.length === 0">
-                <td colspan="9" class="text-center text-muted py-4">No examination history found.</td>
+                <td colspan="10" class="text-center text-muted py-4">No examination history found.</td>
               </tr>
             </tbody>
           </table>

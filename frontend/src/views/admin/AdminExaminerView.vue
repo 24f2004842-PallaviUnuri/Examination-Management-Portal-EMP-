@@ -2,29 +2,23 @@
 import { ref, onMounted } from 'vue'
 import api from '@/services/api'
 
-// Store all examiners
 const examiner = ref([])
 
-// Store form data
 const formData = ref({
   username: '',
   name: '',
   email: '',
   password: '',
   department: '',
-  contact_info: '',
-  approval_status: '',
-  status: ''
+  contact_details: '',
+  account_status: 'active'
 })
 
-// Editing information
 const isEditing = ref(false)
 const editingExaminerId = ref(null)
 
-// Error message
 const errorMessage = ref('')
 
-// Fetch all examiners
 async function fetchExaminers() {
   try {
     const response = await api.get('/admin/examiners')
@@ -37,20 +31,21 @@ async function fetchExaminers() {
   }
 }
 
-// Reset form
 function resetForm() {
   formData.value = {
     username: '',
     name: '',
     email: '',
-    password: ''
+    password: '',
+    department: '',
+    contact_details: '',
+    account_status: 'active'
   }
 
   isEditing.value = false
   editingExaminerId.value = null
 }
 
-// Create examiner
 async function createExaminer() {
   try {
     await api.post('/admin/examiners', formData.value)
@@ -58,7 +53,7 @@ async function createExaminer() {
     alert('Examiner created successfully!')
 
     resetForm()
-    fetchExaminers()
+    await fetchExaminers()
 
   } catch (error) {
     console.error('Error creating examiner:', error)
@@ -68,13 +63,15 @@ async function createExaminer() {
   }
 }
 
-// Select examiner for editing
 function editExaminer(item) {
   formData.value = {
     username: item.username,
     name: item.name,
     email: item.email_id,
-    password: ''
+    password: '',
+    department: item.department || '',
+    contact_details: item.contact_details || '',
+    account_status: item.account_status || 'active'
   }
 
   editingExaminerId.value = item.id
@@ -83,7 +80,6 @@ function editExaminer(item) {
   errorMessage.value = ''
 }
 
-// Update examiner
 async function updateExaminer() {
   try {
     await api.put(
@@ -94,7 +90,7 @@ async function updateExaminer() {
     alert('Examiner updated successfully!')
 
     resetForm()
-    fetchExaminers()
+    await fetchExaminers()
 
   } catch (error) {
     console.error('Error updating examiner:', error)
@@ -104,7 +100,6 @@ async function updateExaminer() {
   }
 }
 
-// Handle form submission
 function handleSubmit() {
   if (isEditing.value) {
     updateExaminer()
@@ -113,27 +108,19 @@ function handleSubmit() {
   }
 }
 
-
 async function toggleExaminerStatus(item) {
   try {
-    if (item.account_status === 'active') {
-      await api.put(`/admin/examiner/${item.id}/deactivate`);
-
-      item.account_status = 'deactivated'
-
-    } else {
-      await api.put(`/admin/examiner/${item.id}/activate`);
-
-      item.account_status = 'active'
-    }
+    const nextStatus = item.account_status === 'active' ? 'deactivated' : 'active'
+    const action = nextStatus === 'active' ? 'activate' : 'deactivate'
+    await api.put(`/admin/examiners/${item.id}/${action}`)
+    await fetchExaminers()
 
   } catch (error) {
     console.error(error)
+    errorMessage.value = error.response?.data?.message || 'Unable to update examiner status'
   }
 }
 
-
-// Fetch examiners when page loads
 onMounted(() => {
   fetchExaminers()
 })
@@ -142,7 +129,7 @@ onMounted(() => {
 <template>
   <div class="container-fluid py-3">
 
-    <!-- Page Heading -->
+    
     <div class="mb-4">
       <h3 class="fw-bold">Examiner Management</h3>
       <p class="text-muted">
@@ -150,13 +137,12 @@ onMounted(() => {
       </p>
     </div>
 
-    <!-- Error Message -->
+    
     <div v-if="errorMessage" class="alert alert-danger">
       {{ errorMessage }}
     </div>
 
-
-    <!-- Examiner Form -->
+    
     <div class="card shadow-sm mb-4">
       <div class="card-body p-4">
 
@@ -166,7 +152,7 @@ onMounted(() => {
 
         <form @submit.prevent="handleSubmit">
 
-          <!-- Username and Name -->
+          
           <div class="row">
             <div class="col-md-6 mb-3">
               <label class="form-label">Username</label>
@@ -180,7 +166,7 @@ onMounted(() => {
             </div>
           </div>
 
-          <!-- Email and Department -->
+          
           <div class="row">
             <div class="col-md-6 mb-3">
               <label class="form-label">Email ID</label>
@@ -194,7 +180,7 @@ onMounted(() => {
             </div>
           </div>
 
-          <!-- Contact and Password -->
+          
           <div class="row">
             <div class="col-md-6 mb-3">
               <label class="form-label">Contact Information</label>
@@ -212,17 +198,8 @@ onMounted(() => {
             </div>
           </div>
 
-          <!-- Approval Status and Account Status -->
+          
           <div class="row" v-if="isEditing">
-
-            <div class="col-md-6 mb-3">
-              <label class="form-label">Approval Status</label>
-              <select class="form-select" v-model="formData.approval_status">
-                <option value="pending">Pending</option>
-                <option value="approved">Approved</option>
-                <option value="rejected">Rejected</option>
-              </select>
-            </div>
 
             <div class="col-md-6 mb-3">
               <label class="form-label">Account Status</label>
@@ -235,18 +212,8 @@ onMounted(() => {
 
           </div>
 
-          <!-- Approval Status -->
-          <div class="mb-3">
-            <label class="form-label">Approval Status</label>
-
-            <select class="form-select" v-model="formData.approval_status" required>
-              <option value="pending">Pending</option>
-              <option value="approved">Approved</option>
-              <option value="rejected">Rejected</option>
-            </select>
-          </div>
-
-          <!-- Buttons -->
+          
+          
           <div class="mt-3">
             <button type="submit" class="btn btn-primary">
               {{ isEditing ? 'Update Examiner' : 'Add Examiner' }}
@@ -261,8 +228,7 @@ onMounted(() => {
       </div>
     </div>
 
-
-    <!-- Examiner Table -->
+    
     <div class="card shadow-sm">
 
       <div class="card-header bg-white">
@@ -280,6 +246,7 @@ onMounted(() => {
                 <th>Examiner Name</th>
                 <th>Email</th>
                 <th>Department</th>
+                <th>Contact</th>
                 <th>Status</th>
                 <th>Action</th>
               </tr>
@@ -293,11 +260,10 @@ onMounted(() => {
                 <td>{{ item.name }}</td>
                 <td>{{ item.email_id }}</td>
                 <td>{{ item.department || '-' }}</td>
+                <td>{{ item.contact_details || '-' }}</td>
                 <td>
-                  <span class="badge" :class="item.approval_status === 'approved'
-                    ? 'bg-success'
-                    : 'bg-secondary'">
-                    {{ item.approval_status }}
+                  <span class="badge" :class="item.account_status === 'active' ? 'bg-success' : 'bg-secondary'">
+                    {{ item.account_status }}
                   </span>
                 </td>
 
@@ -306,9 +272,8 @@ onMounted(() => {
                     Edit
                   </button>
 
-                  <button v-if="item.status === 'active'" class="btn btn-sm btn-outline-danger"
+                  <button class="btn btn-sm" :class="item.account_status === 'active' ? 'btn-outline-danger' : 'btn-outline-success'"
                     @click="toggleExaminerStatus(item)">
-                    
                     {{ item.account_status === 'active' ? 'Deactivate' : 'Activate' }}
                   </button>
                 </td>
@@ -316,7 +281,7 @@ onMounted(() => {
               </tr>
 
               <tr v-if="examiner.length === 0">
-                <td colspan="6" class="text-center text-muted">
+                <td colspan="7" class="text-center text-muted">
                   No examiners found.
                 </td>
               </tr>
