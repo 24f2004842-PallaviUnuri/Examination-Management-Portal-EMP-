@@ -18,7 +18,7 @@ def get_current_examiner():
     return examiner
 
 @examiner_api.route("/dashboard", methods=["GET"])
-@role_required("examiner")
+@role_required("examiner", allow_deactivated_examiner=True)
 def dashboard():
 
     try:
@@ -58,6 +58,7 @@ def dashboard():
         )
 
         return jsonify({
+            "name": examiner.name,
             "assigned_examinations": assigned_examinations,
             "created_slots": created_slots,
             "students_booked": students_booked,
@@ -76,7 +77,7 @@ def dashboard():
         
         
 @examiner_api.route("/examinations", methods=["GET"])
-@role_required("examiner")
+@role_required("examiner", allow_deactivated_examiner=True)
 def get_assigned_examinations():
 
     examiner = get_current_examiner()
@@ -190,9 +191,9 @@ def get_slot(exam_id):
             "error": "Examination is not assigned to you."
         }), 403
 
-    slots = ExaminationSlot.query.filter_by(
-        examination_id=exam_id,
-        examiner_id=examiner.id
+    slots = ExaminationSlot.query.filter(
+        ExaminationSlot.examination_id==exam_id,
+        ExaminationSlot.examiner_id==examiner.id
     ).all()
 
     slot_list = []
@@ -505,7 +506,7 @@ def delete_slot(slot_id):
     "/slots/<int:slot_id>/students",
     methods=["GET"]
 )
-@role_required("examiner")
+@role_required("examiner", allow_deactivated_examiner=True)
 def get_booked_students(slot_id):
 
     examiner = get_current_examiner()
@@ -516,7 +517,6 @@ def get_booked_students(slot_id):
         }), 404
 
     slot = ExaminationSlot.query.get(slot_id)
-
     if not slot:
         return jsonify({
             "error": "Examination slot not found."
@@ -526,6 +526,8 @@ def get_booked_students(slot_id):
         return jsonify({
             "error": "You cannot view this slot."
         }), 403
+        
+
 
     assignment = ExaminationExaminer.query.filter_by(
         examination_id=slot.examination_id,
@@ -538,10 +540,15 @@ def get_booked_students(slot_id):
             "error": "You are not actively assigned to this examination."
         }), 403
 
-    bookings = Booking.query.filter(
-        Booking.slot_id == slot_id,
-        Booking.status.in_(["booked", "completed"])
-    ).all()
+    bookings = (
+        Booking.query
+        .filter(
+            Booking.slot_id == slot_id,
+            Booking.status.in_(["booked", "completed"])
+        )
+        .order_by(Booking.booking_date.asc(), Booking.id.asc())
+        .all()
+    )
 
     students = []
 
@@ -555,7 +562,7 @@ def get_booked_students(slot_id):
             "username": student.username,
             "email": student.email,
             "account_status": student.account_status,
-            "booking_date": booking.booking_date,
+            "booking_date": booking.booking_date.isoformat(),
             "booking_status": booking.status
         })
 
@@ -573,7 +580,7 @@ def get_booked_students(slot_id):
     "/slots",
     methods=["GET"]
 )
-@role_required("examiner")
+@role_required("examiner", allow_deactivated_examiner=True)
 def get_slots():
 
     examiner = get_current_examiner()
@@ -619,7 +626,7 @@ def get_slots():
     "/bookings/<int:booking_id>/evaluate",
     methods=["POST"]
 )
-@role_required("examiner")
+@role_required("examiner", allow_deactivated_examiner=True)
 def evaluate_student(booking_id):
     """
     Submit or update evaluation marks for a booked student.
@@ -727,7 +734,7 @@ def evaluate_student(booking_id):
     "/bookings/<int:booking_id>/evaluation",
     methods=["GET"]
 )
-@role_required("examiner")
+@role_required("examiner", allow_deactivated_examiner=True)
 def get_evaluation(booking_id):
     """
     Returns booking info + rubrics + existing evaluation (if any).

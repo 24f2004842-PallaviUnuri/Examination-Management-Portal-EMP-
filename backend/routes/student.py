@@ -172,8 +172,17 @@ def get_available_slots(exam_id):
         booked_slot_id = active_booking.slot_id if active_booking else None
 
         slots = (
-            ExaminationSlot.query.filter(
-                ExaminationSlot.examination_id == exam_id
+            ExaminationSlot.query.join(
+                ExaminationExaminer,
+                (ExaminationExaminer.examination_id == ExaminationSlot.examination_id)
+                & (ExaminationExaminer.examiner_id == ExaminationSlot.examiner_id),
+            )
+            .join(ExaminerProfile, ExaminationSlot.examiner_id == ExaminerProfile.id)
+            .join(User, ExaminerProfile.user_id == User.id)
+            .filter(
+                ExaminationSlot.examination_id == exam_id,
+                ExaminationExaminer.status == "active",
+                User.account_status == "active",
             )
             .order_by(ExaminationSlot.date.asc(), ExaminationSlot.start_time.asc())
             .all()
@@ -238,8 +247,21 @@ def book_slot(slot_id):
         if not slot:
             return jsonify({"error": "Examination slot not found."}), 404
 
+        if slot.examiner.user.account_status != "active":
+            return jsonify({"error": "This examiner is not currently accepting bookings."}), 400
+
         available_seats = slot.max_capacity - slot.booked_count
         examination = slot.examination
+
+        active_assignment = ExaminationExaminer.query.filter_by(
+            examination_id=slot.examination_id,
+            examiner_id=slot.examiner_id,
+            status="active",
+        ).first()
+
+        if active_assignment is None:
+            return jsonify({"error": "This slot is no longer available."}), 400
+
         if refresh_examination_status(examination):
             db.session.commit()
             cache_delete("student_available_exams")
@@ -391,6 +413,7 @@ def get_bookings():
                     "booking_id": booking.id,
                     "status": booking.status,
                     "course_name" : examination.course.name,
+                    "examiner": slot.examiner.name,
                     "examination": {
                         "id": examination.id,
                         "name": examination.name,

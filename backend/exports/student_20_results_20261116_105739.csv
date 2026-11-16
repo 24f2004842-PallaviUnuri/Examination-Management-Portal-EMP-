@@ -1,0 +1,3 @@
+Booking ID,Examination,Course,Exam Type,Slot Date,Start Time,End Time,Examiner,Booking Status,Total Marks,Remarks,Evaluation Status
+16,CT End Term Viva and Practical — Demo Term 2026,Computational Thinking,assessment,24-11-2026,09:00,10:00,Ananya Iyer,cancelled,Not evaluated,,pending
+216,CT October 2026 End Term Examination — Completed Demo,Computational Thinking,assessment,12-10-2026,09:00,10:00,Ananya Iyer,completed,42.0,Completed during the October 2026 end term examination.,completed

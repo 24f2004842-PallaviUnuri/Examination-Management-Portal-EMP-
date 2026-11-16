@@ -1,98 +1,12 @@
-from flask import Flask, Blueprint, request, jsonify, current_app
-from flask_jwt_extended import jwt_manager, jwt_required, get_jwt_identity, JWTManager
-from werkzeug.security import generate_password_hash, check_password_hash
-from models import *
+from flask import Blueprint, request, jsonify, current_app
+from werkzeug.security import generate_password_hash
 from datetime import datetime
+from models import *
 from utils.helper import role_required
-from utils.data_time import datetime , parse_datetime
+from utils.data_time import now_utc, parse_datetime, refresh_examination_status
 from utils.cache import cache_get, cache_set, cache_delete
 
 admin_api = Blueprint("admin_api", __name__, url_prefix="/api/admin")
-
-
-# ==================================
-## Helper function
-# ==================================
-
-from datetime import datetime
-
-
-# def update_examination_status(examination):
-
-#     now = datetime.now()
-
-#     if now < examination.slot_creation_start:
-#         examination.status = "draft"
-
-#     elif now < examination.slot_creation_end:
-#         examination.status = "slot_creation"
-
-#     elif now < examination.slot_booking_start:
-#         examination.status = "draft"
-
-#     elif now < examination.slot_booking_end:
-#         examination.status = "booking_open"
-
-#     else:
-#         examination.status = "closed"
-
-#     return examination.status
-
-from datetime import datetime, timezone
-
-from datetime import datetime
-from utils.data_time import get_utc_now, parse_datetime
-
-
-def update_examination_status(examination):
-
-    # Current time in naive UTC
-    now = get_utc_now()
-
-    # 1. Before slot creation starts
-    if now < examination.slot_creation_start:
-        examination.status = "draft"
-
-    # 2. Examiner slot creation period
-    elif now < examination.slot_creation_end:
-        examination.status = "slot_creation"
-
-    # 3. Between slot creation and student booking
-    elif now < examination.slot_booking_start:
-        examination.status = "draft"
-
-    # 4. Student booking period
-    elif now < examination.slot_booking_end:
-        examination.status = "booking_open"
-
-    # 5. Booking has ended
-    else:
-        examination.status = "closed"
-
-        if examination.slots:
-
-            all_slots_finished = True
-
-            for slot in examination.slots:
-
-                # Slot date and time are assumed to be IST.
-                slot_end = datetime.combine(
-                    slot.date,
-                    slot.end_time
-                )
-
-                # Convert IST to naive UTC
-                slot_end_utc = parse_datetime(slot_end)
-
-                if now < slot_end_utc:
-                    all_slots_finished = False
-                    break
-
-            if all_slots_finished:
-                examination.status = "completed"
-
-    return examination.status
-
 
 @admin_api.route("/dashboard", methods=["GET"])
 @role_required("admin")
@@ -100,6 +14,7 @@ def dashboard():
 
     try:
         total_courses = Course.query.count()
+        recent_courses = Course.query.order_by(Course.id.desc()).limit(5).all()
 
         total_examinations = Examination.query.count()
 
@@ -111,15 +26,76 @@ def dashboard():
 
         total_bookings = Booking.query.count()
 
+        bookings_by_exam = []
+        for exam in Examination.query.all():
+            booking_count = (
+                Booking.query.join(ExaminationSlot)
+                .filter(
+                    ExaminationSlot.examination_id == exam.id,
+                    Booking.status.in_(["booked", "completed"]),
+                )
+                .count()
+            )
+            bookings_by_exam.append({"exam": exam.name, "count": booking_count})
+        bookings_by_exam.sort(key=lambda item: item["count"], reverse=True)
+
+        now = now_utc()
+        monthly_participation = []
+        for offset in range(5, -1, -1):
+            month_index = now.month - offset
+            year = now.year + (month_index - 1) // 12
+            month = (month_index - 1) % 12 + 1
+            start = datetime(year, month, 1)
+            next_year = year + (month == 12)
+            next_month = 1 if month == 12 else month + 1
+            end = datetime(next_year, next_month, 1)
+            monthly_participation.append({
+                "month": start.strftime("%b %Y"),
+                "count": Booking.query.filter(
+                    Booking.booking_date >= start,
+                    Booking.booking_date < end,
+                    Booking.status.in_(["booked", "completed"]),
+                ).count(),
+            })
+
+        evaluations = (
+            db.session.query(Evaluation.total_marks, Examination.max_marks)
+            .join(Booking, Evaluation.booking_id == Booking.id)
+            .join(ExaminationSlot, Booking.slot_id == ExaminationSlot.id)
+            .join(Examination, ExaminationSlot.examination_id == Examination.id)
+            .filter(Evaluation.status == "completed", Evaluation.total_marks.isnot(None))
+            .all()
+        )
+        pass_fail = {"pass": 0, "fail": 0}
+        for marks, max_marks in evaluations:
+            if max_marks and marks / max_marks >= 0.4:
+                pass_fail["pass"] += 1
+            else:
+                pass_fail["fail"] += 1
+
         return (
             jsonify(
                 {
                     "total_courses": total_courses,
+                    "recent_courses": [
+                        {
+                            "id": course.id,
+                            "code": course.code,
+                            "name": course.name,
+                            "description": course.description,
+                            "status": course.status,
+                        }
+                        for course in recent_courses
+                    ],
                     "total_examinations": total_examinations,
                     "total_examiners": total_examiners,
                     "total_students": total_students,
                     "total_slots": total_slots,
                     "total_bookings": total_bookings,
+                    "bookings_by_exam": bookings_by_exam[:10],
+                    "monthly_participation": monthly_participation,
+                    "pass_fail": pass_fail,
+                    "pass_threshold_percent": 40,
                 }
             ),
             200,
@@ -130,15 +106,14 @@ def dashboard():
 
         return jsonify({"error": "Unable to fetch dashboard statistics"}), 500
 
-
-# ====================================================================
-# Admin Course API
-# ===================================================================
-
-
 @admin_api.route("/course")
 @role_required("admin")
 def get_courses():
+    cache_key = "admin_courses"
+    cached = cache_get(cache_key)
+    if cached is not None:
+        return jsonify(cached), 200
+
     courses = Course.query.all()
     course_list = []
     for course in courses:
@@ -152,8 +127,9 @@ def get_courses():
             }
         )
 
-    return jsonify({"course": course_list}), 200
-
+    response_data = {"course": course_list}
+    cache_set(cache_key, response_data, ttl=300)
+    return jsonify(response_data), 200
 
 @admin_api.route("/course/<int:courseId>",methods=['GET'])
 @role_required("admin")
@@ -178,24 +154,20 @@ def get_one_course(courseId):
         }
     ), 200
 
-
 @admin_api.route("/course", methods=["POST"])
 @role_required("admin")
 def create_course():
 
     data = request.get_json()
 
-    # Check if data is none or required fields are missing
     if not data or not data.get("name") or not data.get("code"):
         return jsonify({"error": "Required Fields are missing."}), 400
 
-    # Check for existing course with same code
     existing_course = Course.query.filter_by(code=data.get("code")).first()
 
     if existing_course:
         return jsonify({"error": "Course with this code already exists."}), 409
 
-    # Create new course
     new_course = Course(
         name=data["name"],
         code=data["code"],
@@ -205,6 +177,8 @@ def create_course():
 
     db.session.add(new_course)
     db.session.commit()
+    cache_delete("admin_courses")
+    cache_delete("student_available_exams")
 
     return (
         jsonify(
@@ -222,17 +196,13 @@ def create_course():
         201,
     )
 
-
 @admin_api.route("/course/<int:course_id>", methods=["PUT"])
 @role_required("admin")
 def update_course(course_id):
 
     data = request.get_json()
 
-    # find the course
-
     course = Course.query.get(course_id)
-    # check required fields
     if not course:
         return jsonify({"error": "Course not found."}), 404
 
@@ -241,8 +211,6 @@ def update_course(course_id):
     for field in required_fields:
         if not data.get(field):
             return jsonify({"error": f"{field} is required and cannot be empty."}), 400
-
-    # update course
 
     course.name = data["name"]
     course.code = data["code"]
@@ -255,6 +223,8 @@ def update_course(course_id):
         db.session.rollback()
 
         return jsonify({"error": "Unable to update course."}), 500
+    cache_delete("admin_courses")
+    cache_delete("student_available_exams")
     return jsonify(
         {
             "message": "Course Updated successfully.",
@@ -268,24 +238,22 @@ def update_course(course_id):
         }
     )
 
-
 @admin_api.route("/course/<int:course_id>", methods=["DELETE"])
 @role_required("admin")
 def delete_course(course_id):
 
-    # Find the course
     course = Course.query.get(course_id)
 
-    # Check if course exists
     if not course:
         return jsonify({
             "error": "Course not found."
         }), 404
 
     try:
-        # Delete course
         db.session.delete(course)
         db.session.commit()
+        cache_delete("admin_courses")
+        cache_delete("student_available_exams")
 
         return jsonify({
             "message": "Course deleted successfully."
@@ -298,18 +266,12 @@ def delete_course(course_id):
             "error": "Unable to delete course."
         }), 500
 
-# ====================================================================
-# Course API end
-# ======================================================================
-
-
 @admin_api.route("/examinations", methods=["POST"])
 @role_required("admin")
 def create_examination():
 
     data = request.get_json()
 
-    # Check required fields
     required_fields = [
         "name",
         "course_id",
@@ -326,28 +288,25 @@ def create_examination():
         if not data.get(field):
             return jsonify({"error": f"{field} is required and cannot be empty."}), 400
 
-    # Check whether course exists
     course = Course.query.get(data.get("course_id"))
 
     if not course:
         return jsonify({"error": "Selected course does not exist."}), 404
 
-    # Validate examination type
     allowed_types = ["viva", "practical", "project_demo", "assessment"]
 
     if data.get("exam_type") not in allowed_types:
         return jsonify({"error": "Invalid examination type."}), 400
 
-    # Convert and validate numbers and dates
     try:
         duration = int(data.get("duration"))
         max_marks = int(data.get("max_marks"))
 
-        creation_start = datetime.fromisoformat(data["slot_creation_start"])
-        creation_end = datetime.fromisoformat(data["slot_creation_end"])
+        creation_start = parse_datetime(data["slot_creation_start"])
+        creation_end = parse_datetime(data["slot_creation_end"])
 
-        booking_start = datetime.fromisoformat(data["slot_booking_start"])
-        booking_end = datetime.fromisoformat(data["slot_booking_end"])
+        booking_start = parse_datetime(data["slot_booking_start"])
+        booking_end = parse_datetime(data["slot_booking_end"])
 
     except (ValueError, TypeError):
         return jsonify({"error": "Invalid duration, marks or date format."}), 400
@@ -364,7 +323,6 @@ def create_examination():
     if booking_start < creation_end:
         return jsonify({"error": "Booking must start after slot creation ends."}), 400
 
-    # 5. Create examination
     new_examination = Examination(
         name=data["name"],
         course_id=course.id,
@@ -377,6 +335,7 @@ def create_examination():
         slot_booking_end=booking_end,
         status="draft",
     )
+    refresh_examination_status(new_examination)
 
     try:
         db.session.add(new_examination)
@@ -385,8 +344,9 @@ def create_examination():
     except Exception:
         db.session.rollback()
         return jsonify({"error": "Unable to create examination."}), 500
+    cache_delete("student_available_exams")
+    cache_delete("admin_examinations")
 
-    # 6. Return success response
     return (
         jsonify(
             {
@@ -405,20 +365,17 @@ def create_examination():
         201,
     )
 
-
 @admin_api.route("/examination/<int:examination_id>", methods=["PUT"])
 @role_required("admin")
 def update_examination(examination_id):
 
     data = request.get_json()
 
-    # Find examination
     examination = Examination.query.get(examination_id)
 
     if not examination:
         return jsonify({"error": "Examination not found."}), 404
 
-    # Check required fields
     required_fields = [
         "name",
         "course_id",
@@ -435,51 +392,43 @@ def update_examination(examination_id):
         if not data.get(field):
             return jsonify({"error": f"{field} is required and cannot be empty."}), 400
 
-    # Check whether course exists
     course = Course.query.get(data.get("course_id"))
 
     if not course:
         return jsonify({"error": "Selected course does not exist."}), 404
 
-    # Validate examination type
     allowed_types = ["viva", "practical", "project_demo", "assessment"]
 
     if data.get("exam_type") not in allowed_types:
         return jsonify({"error": "Invalid examination type."}), 400
 
-    # Convert and validate numbers and dates
     try:
         duration = int(data.get("duration"))
         max_marks = int(data.get("max_marks"))
 
-        creation_start = datetime.fromisoformat(data["slot_creation_start"])
+        creation_start = parse_datetime(data["slot_creation_start"])
 
-        creation_end = datetime.fromisoformat(data["slot_creation_end"])
+        creation_end = parse_datetime(data["slot_creation_end"])
 
-        booking_start = datetime.fromisoformat(data["slot_booking_start"])
+        booking_start = parse_datetime(data["slot_booking_start"])
 
-        booking_end = datetime.fromisoformat(data["slot_booking_end"])
+        booking_end = parse_datetime(data["slot_booking_end"])
 
     except (ValueError, TypeError):
         return jsonify({"error": "Invalid duration, marks or date format."}), 400
 
-    # Validate numbers
     if duration <= 0 or max_marks <= 0:
         return jsonify({"error": "Duration and maximum marks must be positive."}), 400
 
-    # Validate slot creation period
     if creation_start >= creation_end:
         return jsonify({"error": "Invalid slot creation period."}), 400
 
-    # Validate booking period
     if booking_start >= booking_end:
         return jsonify({"error": "Invalid slot booking period."}), 400
 
-    # Booking must start after slot creation
     if booking_start < creation_end:
         return jsonify({"error": "Booking must start after slot creation ends."}), 400
 
-    # Update examination
     examination.name = data["name"]
     examination.course_id = course.id
     examination.exam_type = data["exam_type"]
@@ -492,8 +441,7 @@ def update_examination(examination_id):
     examination.slot_booking_start = booking_start
     examination.slot_booking_end = booking_end
 
-    # Update status according to timeline
-    update_examination_status(examination)
+    refresh_examination_status(examination)
 
     try:
         db.session.commit()
@@ -502,6 +450,8 @@ def update_examination(examination_id):
         db.session.rollback()
 
         return jsonify({"error": "Unable to update examination."}), 500
+    cache_delete("student_available_exams")
+    cache_delete("admin_examinations")
 
     return (
         jsonify(
@@ -525,16 +475,26 @@ def update_examination(examination_id):
         200,
     )
 
-
 @admin_api.route("/examinations", methods=["GET"])
 @role_required("admin")
 def get_examinations():
-
-    examinations = Examination.query.all()
+    
+    
+    search = request.args.get("search","").strip()
+    exam_type = request.args.get("status","")
+    query = Examination.query
+    
+    if search: 
+        query = query.filter(Examination.name.ilike(f"%{search}%"))
+        
+    if exam_type:
+        query = query.filter(Examination.exam_type == exam_type)
 
     examination_list = []
-
+    status_changed = False
+    examinations = query.all()
     for exam in examinations:
+        status_changed = refresh_examination_status(exam) or status_changed
         examination_list.append(
             {
                 "id": exam.id,
@@ -547,8 +507,9 @@ def get_examinations():
             }
         )
 
+    if status_changed:
+        db.session.commit()
     return jsonify({"examinations": examination_list}), 200
-
 
 @admin_api.route("/examination/<int:examination_id>", methods=["GET"])
 @role_required("admin")
@@ -559,8 +520,8 @@ def get_examination(examination_id):
     if not examination:
         return jsonify({"error": "Examination not found."}), 404
 
-    # Update status according to current timeline
-    update_examination_status(examination)
+    if refresh_examination_status(examination):
+        db.session.commit()
 
     return (
         jsonify(
@@ -581,7 +542,6 @@ def get_examination(examination_id):
         200,
     )
 
-
 @admin_api.route("/examination/<int:examination_id>", methods=["DELETE"])
 @role_required("admin")
 def delete_examination(examination_id):
@@ -594,6 +554,9 @@ def delete_examination(examination_id):
     try:
         db.session.delete(examination)
         db.session.commit()
+        cache_delete(f"rubrics_exam_{examination_id}")
+        cache_delete("student_available_exams")
+        cache_delete("admin_examinations")
 
         return jsonify({"message": "Examination deleted successfully."}), 200
 
@@ -602,171 +565,11 @@ def delete_examination(examination_id):
 
         return jsonify({"error": "Unable to delete examination."}), 500
 
-# # ============================================================
-# # Get examiners assigned to an examination
-# # ============================================================
-
-# @admin_api.route(
-#     "/examinations/<int:exam_id>/examiners",
-#     methods=["GET"]
-# )
-# @role_required("admin")
-# def get_assigned_examiners(exam_id):
-
-#     # Check whether examination exists
-#     examination = Examination.query.get(exam_id)
-
-#     if not examination:
-#         return jsonify({
-#             "message": "Examination not found."
-#         }), 404
-
-#     # Get active examiner assignments
-#     assignments = ExaminationExaminer.query.filter_by(
-#         examination_id=exam_id,
-#         status="active"
-#     ).all()
-
-#     examiner_list = []
-
-#     for assignment in assignments:
-
-#         examiner = assignment.examiner
-
-#         examiner_list.append({
-#             "assignment_id": assignment.id,
-#             "examiner_id": examiner.id,
-#             "name": examiner.name,
-#             "email": examiner.user.email,
-#             "department": examiner.department,
-#             "status": examiner.user.account_status
-#         })
-
-#     return jsonify({
-#         "examiners": examiner_list
-#     }), 200
     
     
-# @admin_api.route(
-#     "/examinations/<int:exam_id>/examiners",
-#     methods=["POST"]
-# )
-# @role_required("admin")
-# def assign_examiner(exam_id):
 
-#     examination = Examination.query.get(exam_id)
-
-#     if not examination:
-#         return jsonify({
-#             "message": "Examination not found"
-#         }), 404
-
-#     data = request.get_json()
-
-#     examiner_id = data.get("examiner_id")
-
-#     examiner = ExaminerProfile.query.get(examiner_id)
-
-#     if not examiner:
-#         return jsonify({
-#             "message": "Examiner not found"
-#         }), 404
-
-#     existing = ExaminationExaminer.query.filter_by(
-#         examination_id=exam_id,
-#         examiner_id=examiner.id
-#     ).first()
-
-#     if existing:
-#         return jsonify({
-#             "message": "Examiner already assigned"
-#         }), 400
-
-#     assignment = ExaminationExaminer(
-#         examination_id=exam_id,
-#         examiner_id=examiner_id
-#     )
-
-#     db.session.add(assignment)
-#     db.session.commit()
-
-#     return jsonify({
-#         "message": "Examiner assigned successfully"
-#     }), 201
     
     
-# @admin_api.route(
-#     "/examinations/<int:exam_id>/examiners",
-#     methods=["POST"]
-# )
-# @role_required("admin")
-# def assign_examiner(exam_id):
-
-#     # Check examination
-#     examination = Examination.query.get(exam_id)
-
-#     if not examination:
-#         return jsonify({
-#             "message": "Examination not found."
-#         }), 404
-
-#     data = request.get_json()
-
-#     if not data:
-#         return jsonify({
-#             "message": "Invalid request data."
-#         }), 400
-
-#     user_id = data.get("examiner_id")
-
-#     if not user_id:
-#         return jsonify({
-#             "message": "Examiner ID is required."
-#         }), 400
-
-#     # Find examiner profile using USER ID
-#     examiner = ExaminerProfile.query.filter_by(
-#         user_id=user_id
-#     ).first()
-
-#     if not examiner:
-#         return jsonify({
-#             "message": "Examiner not found."
-#         }), 404
-
-#     # Check if already assigned
-#     existing = ExaminationExaminer.query.filter_by(
-#         examination_id=exam_id,
-#         examiner_id=examiner.id
-#     ).first()
-
-#     if existing:
-
-#         if existing.status == "active":
-#             return jsonify({
-#                 "message": "Examiner is already assigned."
-#             }), 400
-
-#         # Reactivate old assignment
-#         existing.status = "active"
-#         db.session.commit()
-
-#         return jsonify({
-#             "message": "Examiner assigned successfully."
-#         }), 200
-
-#     # Create new assignment
-#     assignment = ExaminationExaminer(
-#         examination_id=exam_id,
-#         examiner_id=examiner.id
-#     )
-
-#     db.session.add(assignment)
-#     db.session.commit()
-
-#     return jsonify({
-#         "message": "Examiner assigned successfully."
-#     }), 201
 
 @admin_api.route(
     "/examinations/<int:exam_id>/examiners",
@@ -796,8 +599,6 @@ def assign_examiner(exam_id):
             "message": "Examiner ID is required."
         }), 400
 
-    # IMPORTANT:
-    # examiner_id coming from Vue is actually User.id
     examiner = ExaminerProfile.query.filter_by(
         user_id=user_id
     ).first()
@@ -807,13 +608,20 @@ def assign_examiner(exam_id):
             "message": "Examiner not found."
         }), 404
 
-    # Check duplicate assignment
     existing = ExaminationExaminer.query.filter_by(
         examination_id=exam_id,
-        examiner_id=examiner.id
+        examiner_id=examiner.id,
+    
     ).first()
 
     if existing:
+        if existing.status == "inactive":
+            existing.status = "active"
+            db.session.commit()
+            return jsonify({
+                    "message": "Examiner assigned successfully."
+                }), 201
+            
         return jsonify({
             "message": "Examiner is already assigned."
         }), 400
@@ -821,8 +629,6 @@ def assign_examiner(exam_id):
     assignment = ExaminationExaminer(
         examination_id=exam_id,
 
-        # IMPORTANT:
-        # Store ExaminerProfile.id here
         examiner_id=examiner.id
     )
 
@@ -839,32 +645,27 @@ def assign_examiner(exam_id):
 )
 @role_required("admin")
 def remove_examiner(exam_id, examiner_id):
+    examiner = ExaminerProfile.query.filter_by(
+        user_id=examiner_id
+    ).first()
+
+    if examiner is None:
+        return jsonify({"message": "Examiner not found"}), 404
 
     assignment = ExaminationExaminer.query.filter_by(
         examination_id=exam_id,
-        examiner_id=examiner_id
+        examiner_id=examiner.id
     ).first()
 
-    if not assignment:
-        return jsonify({
-            "message": "Examiner assignment not found"
-        }), 404
+    if assignment is None:
+        return jsonify({"message": "Examiner assignment not found"}), 404
 
     assignment.status = "inactive"
-
     db.session.commit()
 
-    return jsonify({
-        "message": "Examiner removed from examination"
-    }), 200
-# =================================================================================
-# Examination API end
-# ==================================================================================
+    return jsonify({"message": "Examiner removed from examination"}), 200
 
 
-# ==================================================================================================
-# Examiner API
-# =================================================================================================
 @admin_api.route("/examiners", methods=["POST"])
 @role_required("admin")
 def create_examiner():
@@ -880,13 +681,11 @@ def create_examiner():
         if not isinstance(data.get(field), str) or not data[field].strip():
             return jsonify({"error": f"{field} is required."}), 400
 
-    # Check existing username
     examiner_username = User.query.filter_by(username=data["username"]).first()
 
     if examiner_username:
         return jsonify({"error": "Examiner with this username already exists."}), 409
 
-    # Check existing email
     examiner_email = User.query.filter_by(email=data["email"]).first()
 
     if examiner_email:
@@ -906,7 +705,9 @@ def create_examiner():
         new_examiner = ExaminerProfile(
             user_id=new_user.id,
             name=data["name"],
-            department=data["department"])
+            department=data.get("department") or None,
+            contact_details=data.get("contact_details") or None,
+        )
 
         db.session.add(new_examiner)
         db.session.commit()
@@ -930,7 +731,6 @@ def create_examiner():
         db.session.rollback()
         return jsonify({"error": "Failed to create examiner."}), 500
 
-
 @admin_api.route("/examiners")
 @role_required("admin")
 def get_examiners():
@@ -941,11 +741,12 @@ def get_examiners():
         examiner_list.append(
             {
                 "id": examiner.user.id,
+                "username": examiner.user.username,
                 "name": examiner.name,
                 "email_id": examiner.user.email,
                 "department": examiner.department,
-                "status": examiner.user.account_status,
-                "approval_status": examiner.user.account_status,
+                "contact_details": examiner.contact_details,
+                "account_status": examiner.user.account_status,
             }
         )
     return jsonify({"examiner": examiner_list}), 200
@@ -989,26 +790,28 @@ def get_assigned_examiners(exam_id):
         "examiners": examiner_list
     }), 200
 
-
 @admin_api.route("/examiners/<int:examiner_id>", methods=["PUT"])
 @role_required("admin")
 def update_examiner(examiner_id):
 
     data = request.get_json()
 
-    # Find examiner
+    if not isinstance(data, dict):
+        return jsonify({"message": "Invalid request data"}), 400
+
+    if "account_status" in data and data["account_status"] not in ["active", "suspended", "deactivated"]:
+        return jsonify({"message": "Invalid account status"}), 400
+
     examiner = User.query.get(examiner_id)
 
     if not examiner:
         return jsonify({"message": "Examiner not found"}), 404
 
-    # Find examiner profile
     profile = ExaminerProfile.query.filter_by(user_id=examiner.id).first()
 
     if not profile:
         return jsonify({"message": "Examiner profile not found"}), 404
 
-    # Check whether username already exists
     username = data.get("username")
 
     if (
@@ -1017,24 +820,29 @@ def update_examiner(examiner_id):
     ):
         return jsonify({"message": "Username already exists"}), 409
 
-    # Check whether email already exists
     email = data.get("email")
 
     if email and User.query.filter(User.email == email, User.id != examiner_id).first():
         return jsonify({"message": "Email already exists"}), 409
 
-    # Update User details
     if username:
         examiner.username = username
 
     if email:
         examiner.email = email
 
-    # Update name in ExaminerProfile
     if "name" in data:
         profile.name = data["name"]
 
-    # Update password only if provided
+    if "department" in data:
+        profile.department = data["department"] or None
+
+    if "contact_details" in data:
+        profile.contact_details = data["contact_details"] or None
+
+    if "account_status" in data:
+        examiner.account_status = data["account_status"]
+
     password = data.get("password")
 
     if password:
@@ -1049,15 +857,13 @@ def update_examiner(examiner_id):
         db.session.rollback()
         return jsonify({"message": str(e)}), 500
 
-
-
 @admin_api.route("/examiners/<int:examiner_id>/deactivate", methods=["PUT"])
 @role_required("admin")
 def deactivate_examiner(examiner_id):
 
     examiner = User.query.get(examiner_id)
 
-    if not examiner:
+    if not examiner or examiner.role != "examiner":
         return jsonify({"message": "Examiner not found"}), 404
 
     examiner.account_status = "deactivated"
@@ -1066,13 +872,13 @@ def deactivate_examiner(examiner_id):
         db.session.commit()
 
         return jsonify({
-            "message": "Examiner deactivated successfully"
+            "message": "Examiner deactivated successfully",
+            "account_status": examiner.account_status,
         }), 200
 
     except Exception as e:
         db.session.rollback()
         return jsonify({"message": str(e)}), 500
-
 
 @admin_api.route("/examiners/<int:examiner_id>/activate", methods=["PUT"])
 @role_required("admin")
@@ -1080,7 +886,7 @@ def activate_examiner(examiner_id):
 
     examiner = User.query.get(examiner_id)
 
-    if not examiner:
+    if not examiner or examiner.role != "examiner":
         return jsonify({"message": "Examiner not found"}), 404
 
     examiner.account_status = "active"
@@ -1089,24 +895,13 @@ def activate_examiner(examiner_id):
         db.session.commit()
 
         return jsonify({
-            "message": "Examiner activated successfully"
+            "message": "Examiner activated successfully",
+            "account_status": examiner.account_status,
         }), 200
 
     except Exception as e:
         db.session.rollback()
         return jsonify({"message": str(e)}), 500
-
-
-
-# ==================================================================================================
-# Examiner API END
-# =================================================================================================
-
-
-# =====================================
-# Adding rubrics data
-# =====================================
-
 
 @admin_api.route("/examinations/<int:exam_id>/rubrics", methods=["POST"])
 @role_required("admin")
@@ -1114,27 +909,34 @@ def create_rubric(exam_id):
 
     data = request.get_json()
 
-    # Check required fields
     if not data or not data.get("name") or not data.get("max_marks"):
         return jsonify({"error": "Required fields are missing."}), 400
 
-    # Check whether examination exists
     examination = Examination.query.get(exam_id)
 
     if not examination:
         return jsonify({"error": "Examination not found."}), 404
 
-    # Create new rubric
+    try:
+        max_marks = int(data["max_marks"])
+        weightage = float(data.get("weightage", 1.0))
+    except (ValueError, TypeError):
+        return jsonify({"error": "Rubric marks and weightage must be numeric."}), 400
+    existing_max = db.session.query(db.func.coalesce(db.func.sum(ExaminationRubric.max_marks), 0)).filter_by(examination_id=exam_id).scalar()
+    if max_marks <= 0 or weightage <= 0 or existing_max + max_marks > examination.max_marks:
+        return jsonify({"error": "Rubric marks must be positive and total rubric marks cannot exceed examination maximum marks."}), 400
+
     new_rubric = ExaminationRubric(
         examination_id=exam_id,
         criterion_name=data["name"],
-        max_marks=data["max_marks"],
-        weightage=data.get("weightage", 1.0),
+        max_marks=max_marks,
+        weightage=weightage,
         description=data.get("description", ""),
     )
 
     db.session.add(new_rubric)
     db.session.commit()
+    cache_delete(f"rubrics_exam_{exam_id}")
 
     return (
         jsonify(
@@ -1153,44 +955,35 @@ def create_rubric(exam_id):
         201,
     )
 
-
-# ========================================
-# GET – Fetch all rubrics for an examination
-# ========================================
-
-
 @admin_api.route("/examinations/<int:exam_id>/rubrics", methods=["GET"])
 @role_required("admin")
 def get_rubrics(exam_id):
 
     examination = Examination.query.get(exam_id)
-
     if not examination:
         return jsonify({"error": "Examination not found"}), 404
 
+    cache_key = f"rubrics_exam_{exam_id}"
+    cached = cache_get(cache_key)
+    if cached is not None:
+        return jsonify(cached), 200
+
     rubrics = ExaminationRubric.query.filter_by(examination_id=exam_id).all()
 
-    return (
-        jsonify(
+    response_data = {
+        "rubrics": [
             {
-                "rubrics": [
-                    {
-                        "id": rubric.id,
-                        "name": rubric.criterion_name,
-                        "max_marks": rubric.max_marks,
-                        "weightage": rubric.weightage,
-                        "description": rubric.description,
-                    }
-                    for rubric in rubrics
-                ]
+                "id": rubric.id,
+                "name": rubric.criterion_name,
+                "max_marks": rubric.max_marks,
+                "weightage": rubric.weightage,
+                "description": rubric.description,
             }
-        ),
-        200,
-    )
-
-
-# change the rubrics
-
+            for rubric in rubrics
+        ]
+    }
+    cache_set(cache_key, response_data, ttl=600)
+    return jsonify(response_data), 200
 
 @admin_api.route("/rubrics/<int:rubric_id>", methods=["PUT"])
 @role_required("admin")
@@ -1201,22 +994,36 @@ def update_rubric(rubric_id):
     if not rubric:
         return jsonify({"error": "Rubric not found"}), 404
 
+    exam_id = rubric.examination_id
+
+    if EvaluationCriterionScore.query.filter_by(rubric_id=rubric.id).first():
+        return jsonify({"error": "This criterion is part of saved evaluations and cannot be changed."}), 409
+
     data = request.get_json()
 
-    rubric.name = data.get("name", rubric.criterion_name)
-    rubric.max_marks = data.get("max_marks", rubric.max_marks)
-    rubric.weightage = data.get("weightage", rubric.weightage)
+    if not data:
+        return jsonify({"error": "Request data is required."}), 400
+    try:
+        new_max_marks = int(data.get("max_marks", rubric.max_marks))
+        new_weightage = float(data.get("weightage", rubric.weightage))
+    except (ValueError, TypeError):
+        return jsonify({"error": "Rubric marks and weightage must be numeric."}), 400
+    total_other_marks = db.session.query(db.func.coalesce(db.func.sum(ExaminationRubric.max_marks), 0)).filter(
+        ExaminationRubric.examination_id == exam_id,
+        ExaminationRubric.id != rubric.id,
+    ).scalar()
+    if new_max_marks <= 0 or new_weightage <= 0 or total_other_marks + new_max_marks > rubric.examination.max_marks:
+        return jsonify({"error": "Rubric marks must be positive and total rubric marks cannot exceed examination maximum marks."}), 400
+
+    rubric.criterion_name = data.get("name", rubric.criterion_name)
+    rubric.max_marks = new_max_marks
+    rubric.weightage = new_weightage
     rubric.description = data.get("description", rubric.description)
 
     db.session.commit()
+    cache_delete(f"rubrics_exam_{exam_id}")
 
     return jsonify({"message": "Rubric updated successfully"}), 200
-
-
-# =====================================
-# . DELETE – Delete a particular rubric
-# ====================================
-
 
 @admin_api.route("/rubrics/<int:rubric_id>", methods=["DELETE"])
 @role_required("admin")
@@ -1227,14 +1034,16 @@ def delete_rubric(rubric_id):
     if not rubric:
         return jsonify({"error": "Rubric not found"}), 404
 
+    exam_id = rubric.examination_id
+
+    if EvaluationCriterionScore.query.filter_by(rubric_id=rubric.id).first():
+        return jsonify({"error": "This criterion is part of saved evaluations and cannot be deleted."}), 409
+
     db.session.delete(rubric)
     db.session.commit()
+    cache_delete(f"rubrics_exam_{exam_id}")
 
     return jsonify({"message": "Rubric deleted successfully"}), 200
-
-# ============================================================
-# Admin Student API
-# ============================================================
 
 @admin_api.route("/students", methods=["GET"])
 @role_required("admin")
@@ -1250,11 +1059,11 @@ def get_students():
             "username": student.username,
             "email": student.email,
             "account_status": student.account_status,
-            "created_at": student.created_at
+            "created_at": student.created_at,
+            "updated_at": student.updated_at,
         })
 
     return jsonify(student_list), 200
-
 
 @admin_api.route("/students/<int:student_id>", methods=["GET"])
 @role_required("admin")
@@ -1316,11 +1125,6 @@ def update_student_status(student_id):
         }
     }), 200
 
-
-# ============================================================
-# Admin - View All Slots
-# ============================================================
-
 @admin_api.route("/slots", methods=["GET"])
 @role_required("admin")
 def get_all_slots():
@@ -1367,11 +1171,6 @@ def get_all_slots():
     except Exception:
         current_app.logger.exception("Admin get all slots failed")
         return jsonify({"error": "Unable to fetch slots."}), 500
-
-
-# ============================================================
-# Admin - View All Bookings
-# ============================================================
 
 @admin_api.route("/bookings", methods=["GET"])
 @role_required("admin")
@@ -1426,11 +1225,6 @@ def get_all_bookings():
         current_app.logger.exception("Admin get all bookings failed")
         return jsonify({"error": "Unable to fetch bookings."}), 500
 
-
-# ============================================================
-# Admin - Reschedule Booking (move to a different slot)
-# ============================================================
-
 @admin_api.route("/bookings/<int:booking_id>/reschedule", methods=["PUT"])
 @role_required("admin")
 def reschedule_booking(booking_id):
@@ -1456,15 +1250,12 @@ def reschedule_booking(booking_id):
         if not new_slot:
             return jsonify({"error": "New slot not found."}), 404
 
-        # Ensure same examination
         if new_slot.examination_id != booking.slot.examination_id:
             return jsonify({"error": "New slot must be for the same examination."}), 400
 
-        # Check if slot has capacity
         if new_slot.booked_count >= new_slot.max_capacity:
             return jsonify({"error": "New slot is full."}), 400
 
-        # Check duplicate booking
         existing = Booking.query.filter(
             Booking.student_id == booking.student_id,
             Booking.slot_id == new_slot_id,
@@ -1474,13 +1265,11 @@ def reschedule_booking(booking_id):
         if existing:
             return jsonify({"error": "Student already has a booking for this slot."}), 409
 
-        # Release old slot
         old_slot = booking.slot
         old_slot.booked_count -= 1
         if old_slot.status == "full":
             old_slot.status = "available"
 
-        # Assign new slot
         booking.slot_id = new_slot_id
         new_slot.booked_count += 1
         if new_slot.booked_count >= new_slot.max_capacity:
@@ -1498,11 +1287,6 @@ def reschedule_booking(booking_id):
         db.session.rollback()
         current_app.logger.exception("Admin reschedule booking failed")
         return jsonify({"error": "Unable to reschedule booking."}), 500
-
-
-# ============================================================
-# Admin - Change Assigned Examiner for a Slot
-# ============================================================
 
 @admin_api.route("/slots/<int:slot_id>/examiner", methods=["PUT"])
 @role_required("admin")
@@ -1528,7 +1312,6 @@ def change_slot_examiner(slot_id):
         if not new_examiner:
             return jsonify({"error": "Examiner not found."}), 404
 
-        # Check examiner is assigned to this examination
         assignment = ExaminationExaminer.query.filter_by(
             examination_id=slot.examination_id,
             examiner_id=new_examiner.id,
@@ -1555,11 +1338,6 @@ def change_slot_examiner(slot_id):
         current_app.logger.exception("Admin change slot examiner failed")
         return jsonify({"error": "Unable to change examiner."}), 500
 
-
-# ============================================================
-# Admin - View All Examination History
-# ============================================================
-
 @admin_api.route("/history", methods=["GET"])
 @role_required("admin")
 def get_all_history():
@@ -1585,6 +1363,11 @@ def get_all_history():
                 for b in slot.bookings
                 if b.status == "completed"
             )
+            published_results = Evaluation.query.join(Booking).join(ExaminationSlot).filter(
+                ExaminationSlot.examination_id == exam.id,
+                Evaluation.status == "completed",
+                Evaluation.published.is_(True),
+            ).count()
 
             result.append({
                 "id": exam.id,
@@ -1596,6 +1379,7 @@ def get_all_history():
                 "total_slots": total_slots,
                 "total_bookings": total_bookings,
                 "completed_bookings": completed_bookings,
+                "published_results": published_results,
                 "slot_creation_start": exam.slot_creation_start.isoformat(),
                 "slot_creation_end": exam.slot_creation_end.isoformat(),
                 "slot_booking_start": exam.slot_booking_start.isoformat(),
@@ -1608,3 +1392,25 @@ def get_all_history():
     except Exception:
         current_app.logger.exception("Admin get history failed")
         return jsonify({"error": "Unable to fetch examination history."}), 500
+
+@admin_api.route("/examinations/<int:exam_id>/publish-results", methods=["POST"])
+@role_required("admin")
+def publish_examination_results(exam_id):
+    examination = Examination.query.get(exam_id)
+    if not examination:
+        return jsonify({"error": "Examination not found."}), 404
+    pending_bookings = Booking.query.join(ExaminationSlot).filter(
+        ExaminationSlot.examination_id == exam_id,
+        Booking.status == "booked").count()
+    if pending_bookings:
+        return jsonify({"error": "Finish all active bookings before publishing examination results."}), 409
+    evaluations = Evaluation.query.join(Booking).join(ExaminationSlot).filter(
+        ExaminationSlot.examination_id == exam_id,
+        Evaluation.status == "completed").all()
+    if not evaluations:
+        return jsonify({"error": "There are no completed evaluations to publish."}), 400
+    
+    for evaluation in evaluations:
+        evaluation.published = True
+    db.session.commit()
+    return jsonify({"message": "Examination results published.", "published_count": len(evaluations)}), 200

@@ -3,8 +3,7 @@ from functools import wraps
 from flask import jsonify
 from models import User
 
-
-def role_required(required_role):
+def role_required(required_role, allow_deactivated_examiner=False):
 
     def decorator(func):
 
@@ -21,7 +20,13 @@ def role_required(required_role):
                     "error": "Access denied."
                 }), 403
 
-            if user.account_status != 'active':
+            may_finish_examiner_evaluations = (
+                allow_deactivated_examiner
+                and required_role == "examiner"
+                and user.role == "examiner"
+                and user.account_status == "deactivated"
+            )
+            if user.account_status != 'active' and not may_finish_examiner_evaluations:
                 return jsonify({
                     "error": "Account is not active."
                 }), 403
@@ -31,5 +36,4 @@ def role_required(required_role):
         return wrapper
 
     return decorator
-
 

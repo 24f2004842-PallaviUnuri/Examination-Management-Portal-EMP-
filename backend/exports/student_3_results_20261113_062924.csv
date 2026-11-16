@@ -1,0 +1,4 @@
+Booking ID,Examination,Course,Exam Type,Slot Date,Start Time,End Time,Examiner,Booking Status,Total Marks,Remarks,Evaluation Status
+289,Test_examination_course_for_testing,Coure_Fro_testing,viva,13-11-2026,14:00,15:00,Rahul Sharma,completed,20.0,Unable to solve the coding question.,completed
+2,MAD2 Project Viva,Modern Application Development II,viva,08-11-2026,11:00,12:00,Rahul Sharma,booked,,,pending
+4,PDSA Assessment,"Programming, Data Structures and Algorithms",assessment,08-11-2026,11:00,12:00,Rahul Sharma,booked,Not evaluated,,pending

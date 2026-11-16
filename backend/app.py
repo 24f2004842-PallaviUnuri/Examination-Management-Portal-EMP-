@@ -11,28 +11,21 @@ from routes.examiner import examiner_api
 from routes.student import student_api
 from routes.jobs import jobs_api      
 
-
-# Import the Celery factory and task registrar
 from celery_app import make_celery
 from celery_config import register_tasks
+from utils.data_time import migrate_legacy_examination_times
 
 import os
 
-
-# ===========================================================
-# App Factory
-# ===========================================================
-
 app = Flask(__name__)
 app.config.from_object(Config)
+if not app.config.get("JWT_SECRET_KEY"):
+    raise RuntimeError("Set JWT_SECRET_KEY in the environment before starting EMP.")
 
-# Ensure the exports directory exists on startup
 os.makedirs(app.config["EXPORT_FOLDER"], exist_ok=True)
 
-# Initialize extensions
 db.init_app(app)
 
-# Enable CORS for Vue frontend
 CORS(
     app,
     resources={
@@ -46,35 +39,32 @@ CORS(
     supports_credentials=True
 )
 
-# JWT
 jwt = JWTManager(app)
 
-# ===========================================================
-# Celery — created here so tasks can import it
-# ===========================================================
-# IMPORTANT: We create the celery instance and attach it to the
-# app object so it's accessible as app.celery everywhere.
 celery = make_celery(app)
 app.celery = celery
 
-# Register tasks and Beat schedule
 register_tasks(celery)
 
-# Register blueprints
 app.register_blueprint(admin_api)
 app.register_blueprint(auth_api)
 app.register_blueprint(examiner_api)
 app.register_blueprint(student_api)
 app.register_blueprint(jobs_api)       
 
-
 def seed_admin():
     email = app.config['ADMIN_EMAIL']
     username = app.config['ADMIN_USERNAME']
     password = app.config['ADMIN_PASSWORD']
 
-    if User.query.filter_by(email=email).first():
+    if not email:
+        raise RuntimeError("Set ADMIN_EMAIL before initializing EMP.")
+
+    if User.query.filter_by(email=email, role="admin").first():
         return
+
+    if not password:
+        raise RuntimeError("Set ADMIN_PASSWORD before creating the initial admin account.")
 
     if User.query.filter_by(username=username).first():
         return
@@ -88,9 +78,13 @@ def seed_admin():
     db.session.add(admin)
     db.session.commit()
 
-
 if __name__ == "__main__":
     with app.app_context():
         db.create_all()
+        migrate_legacy_examination_times(db.engine)
+        with db.engine.begin() as connection:
+            columns = {row["name"] for row in connection.exec_driver_sql("PRAGMA table_info(evaluation)").mappings()}
+            if "published" not in columns:
+                connection.exec_driver_sql("ALTER TABLE evaluation ADD COLUMN published BOOLEAN NOT NULL DEFAULT 0")
         seed_admin()
     app.run(debug=True)
